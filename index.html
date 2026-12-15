@@ -78,6 +78,13 @@
   .chainHead input { text-align: center; font-weight: 600; padding: 8px; }
   .chainCols { display: grid; grid-template-columns: 1fr 90px 1fr; text-align: center; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
   #chain { position: relative; max-height: 300px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; }
+  #sugg { position: absolute; left: 0; top: 100%; min-width: 100%; width: max-content; max-width: 88vw; z-index: 20; margin-top: 4px; max-height: 260px; overflow-y: auto;
+          background: var(--card, #17212b); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+  #sugg button { display: block; width: 100%; text-align: left; padding: 10px 12px; background: none; border: 0;
+                 border-top: 1px solid var(--line); color: var(--text); font-size: 15px; cursor: pointer; }
+  #sugg button:first-child { border-top: 0; }
+  #sugg button.on, #sugg button:hover { background: rgba(46,166,255,.15); }
+  #sugg small { color: var(--muted, #8a9bab); margin-left: 6px; }
   .crow { display: grid; grid-template-columns: 1fr 90px 1fr; align-items: center; border-top: 1px solid var(--line); }
   .crow:first-child { border-top: 0; }
   .crow .k { text-align: center; font-weight: 600; font-size: 14px; }
@@ -108,8 +115,10 @@
 
   <div class="card" id="stockCard" hidden>
     <div class="row" style="margin-top:0">
-      <div><label for="sName">Stock naam</label>
-        <input id="sName" class="go" placeholder="RELIANCE" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+      <div style="position:relative"><label for="sName">Stock naam</label>
+        <input id="sName" class="go" placeholder="RELIANCE" autocomplete="off" autocapitalize="characters" spellcheck="false"
+               role="combobox" aria-autocomplete="list" aria-controls="sugg">
+        <div id="sugg" role="listbox" hidden></div></div>
       <div>
         <label>Trade</label>
         <div class="seg" id="sTerm">
@@ -206,6 +215,7 @@
       <button data-v="t3">T3 done</button>
       <button data-v="sl">SL hit</button>
       <button data-v="slcost">SL at cost</button>
+      <button data-v="reentry">🔁 Entry again</button>
       <button data-v="wait">✋ Wait</button>
       <button data-v="go">🟢 Ab lo</button>
       <button data-v="cancel">🚫 Cancel</button>
@@ -430,6 +440,14 @@
   function buildFromCall(c, type, time) {
     const W = getW(), d = derive(c);
     const pts = v => fmt(Math.round(Math.abs(v - c.entry) * 100) / 100);
+    if (type === "reentry") {   // naya entry price, wahi format, heading mein ENTRY AGAIN
+      if (c.focus) return { err: "Entry again ke liye Entry, SL aur T1 bharo." };
+      const p = buildFromCall(c, "new", time);
+      if (typeof p !== "string") return p;
+      const lines = p.split("\n");
+      lines[0] = c.kind === "option" ? `🔁 ${d.label} | ENTRY AGAIN | STUDY` : `🔁 ${d.label} | ${c.term} | ENTRY AGAIN`;
+      return lines.join("\n");
+    }
     if (c.focus && type === "new")
       return finish([`👀 FOCUS ON ${d.label} | ${c.term}`, `⏰ ${time}`, "",
         d.whenLine, d.entryLine, d.slNew, "",
@@ -814,6 +832,11 @@
     log.unshift({ id: Date.now().toString(36), at: Date.now(), day: todayIST(), call, text, msgs, hit: 0, sl: false, cost: false, ups: [] });
     saveLog(log);
   }
+  const contractKey = c => c.kind === "option" ? `O|${c.index}|${c.strike}|${c.opt}` : `S|${c.name}|${c.seg}|${c.strike}`;
+  function findContract(call) {   // aaj ki usi strike/stock ki sabse nayi call (entry kuch bhi ho)
+    const k = contractKey(call);
+    return loadLog().find(r => r.day === todayIST() && contractKey(r.call) === k) || null;
+  }
   function findRecord(call) {
     const k = callKey(call);
     return loadLog().find(r => r.day === todayIST() && callKey(r.call) === k && !r.sl && !r.cost && !r.cancel && !r.exit) || null;
@@ -867,10 +890,31 @@
       if (!r.hit) btn(r.wait ? "Ab lo 🟢" : "Wait ✋", "", closed, () => sendUpdate(r.id, r.wait ? "go" : "wait"));
       if (!r.hit) btn("Cancel 🚫", "s", closed, () => sendUpdate(r.id, "cancel"));
       btn("Exit 🚪", "", closed, () => sendUpdate(r.id, "exit"));
+      btn("Entry again 🔁", "", false, () => startReentry(r.id));
       btn("✏️", "", false, () => editRecord(r.id));
       btn("🗑", "", false, () => deleteRecord(r.id));
       it.append(top, meta, mini); box.append(it);
     }
+  }
+
+  // List se "Entry again": form mein wahi strike/stock bhar do, bas naya entry daalna hai
+  function startReentry(id) {
+    const r = loadLog().find(x => x.id === id); if (!r) return;
+    const c = r.call, m = c.kind === "option" ? "option" : "stock";
+    if (state.mode !== m) $("mode").querySelector(`button[data-v="${m}"]`).click();
+    if (m === "option") {
+      setSeg("index", c.index); setSeg("opt", c.opt);
+      $("quick").value = ""; showHint("quickHint", ""); $("strike").value = c.strike; $("entry").value = "";
+    } else {
+      $("sName").value = c.name; setSeg("sSeg", c.seg); setSeg("sSide", c.side); setSeg("sTerm", c.term);
+      $("sStrike").value = c.strike || "";
+      ["sEntry", "sSL", "sT1", "sT2", "sT3", "sWhen"].forEach(k => { $(k).value = ""; });
+      applyLayout();
+    }
+    setSeg("type", "reentry"); $("time").value = nowIST(); render();
+    const f = m === "option" ? $("entry") : $("sEntry");
+    f.scrollIntoView({ behavior: "smooth", block: "center" }); f.focus();
+    showHint(m === "option" ? "quickHint" : "stockHint", "🔁 Naya entry price daalo" + (m === "stock" ? ", SL aur target bhi" : "") + ", phir Enter. Purani call ke reply mein jayega.");
   }
 
   let sending = false;
@@ -981,20 +1025,23 @@
   $("sendBtn").addEventListener("click", async () => {
     if (!canSend() || sending || !ready("sendHint")) return;
     const text = $("out").value.trim();
-    const kind = summaryMode ? "summary" : state.type === "new" ? "new" : "update";
+    const kind = summaryMode ? "summary" : state.type === "new" ? "new" : state.type === "reentry" ? "reentry" : "update";
     const call = kind === "summary" ? null : (formCall().call || null);
-    const rec = kind === "update" && call ? findRecord(call) : null;
+    const rec = kind === "update" && call ? findRecord(call) : kind === "reentry" && call ? findContract(call) : null;
     const token = await getToken(`${rec ? "↪️ Reply: " + derive(rec.call).label + "\n" : ""}➡️ ${getChats().join(", ")}\n\n${text}`);
     if (!token) return;
     sending = true; updateButtons(); showHint("sendHint", "Bhej raha hoon...");
     const res = await broadcast(token, text, { replyTo: rec && rec.msgs, pin: kind === "new" && call && getW().pin });
     if (res.done.length) {
-      if (kind === "new" && call) addRecord(call, text, res.msgs);
+      if ((kind === "new" || kind === "reentry") && call) addRecord(call, text, res.msgs);
       if (kind === "update" && rec) markRecord(rec.id, state.type, res.msgs);
     }
     showHint("sendHint", resultText(res), res.failed.length ? "err" : "ok");
     sending = false;
-    if (!res.failed.length) { if (kind === "summary") render(); else clearForm(); }
+    if (!res.failed.length) {
+      if (kind === "reentry") setSeg("type", "new");
+      if (kind === "summary") render(); else clearForm();
+    }
     renderLog(); updateButtons();
   });
 
@@ -1042,6 +1089,49 @@
   $("atmDown").addEventListener("click", () => setAtm((parseFloat($("atm").value) || DEF_ATM[state.index]) - STEP[state.index]));
   let lastIndex = state.index;
   function syncIndexChain() { if (state.index !== lastIndex) { lastIndex = state.index; loadAtm(); } else renderChain(false); }
+
+  // ================= Stock naam search (F&O stocks) =================
+  const STOCKS = `AARTIIND Aarti Industries|ABB ABB India|ABCAPITAL Aditya Birla Capital|ABFRL Aditya Birla Fashion|ACC ACC Cement|ADANIENSOL Adani Energy Solutions|ADANIENT Adani Enterprises|ADANIGREEN Adani Green Energy|ADANIPORTS Adani Ports|ALKEM Alkem Laboratories|AMBER Amber Enterprises|AMBUJACEM Ambuja Cements|ANGELONE Angel One|APLAPOLLO APL Apollo Tubes|APOLLOHOSP Apollo Hospitals|ASHOKLEY Ashok Leyland|ASIANPAINT Asian Paints|ASTRAL Astral Pipes|ATGL Adani Total Gas|AUBANK AU Small Finance Bank|AUROPHARMA Aurobindo Pharma|AXISBANK Axis Bank|BAJAJ-AUTO Bajaj Auto|BAJAJFINSV Bajaj Finserv|BAJAJHFL Bajaj Housing Finance|BAJFINANCE Bajaj Finance|BALKRISIND Balkrishna Industries|BANDHANBNK Bandhan Bank|BANKBARODA Bank of Baroda|BANKINDIA Bank of India|BDL Bharat Dynamics|BEL Bharat Electronics|BHARATFORG Bharat Forge|BHARTIARTL Bharti Airtel|BHEL Bharat Heavy Electricals|BIOCON Biocon|BLUESTARCO Blue Star|BOSCHLTD Bosch|BPCL Bharat Petroleum|BRITANNIA Britannia|BSE BSE Ltd|BSOFT Birlasoft|CAMS Computer Age Management|CANBK Canara Bank|CDSL CDSL|CESC CESC|CGPOWER CG Power|CHAMBLFERT Chambal Fertilisers|CHOLAFIN Cholamandalam Finance|CIPLA Cipla|COALINDIA Coal India|COFORGE Coforge|COLPAL Colgate Palmolive|CONCOR Container Corporation|COROMANDEL Coromandel International|CROMPTON Crompton Greaves Consumer|CUMMINSIND Cummins India|CYIENT Cyient|DABUR Dabur|DALBHARAT Dalmia Bharat|DEEPAKNTR Deepak Nitrite|DELHIVERY Delhivery|DIVISLAB Divis Laboratories|DIXON Dixon Technologies|DLF DLF|DMART Avenue Supermarts DMart|DRREDDY Dr Reddys Laboratories|EICHERMOT Eicher Motors|ESCORTS Escorts Kubota|ETERNAL Eternal Zomato|EXIDEIND Exide Industries|FEDERALBNK Federal Bank|FORTIS Fortis Healthcare|GAIL GAIL India|GLENMARK Glenmark Pharma|GMRAIRPORT GMR Airports|GODREJCP Godrej Consumer Products|GODREJPROP Godrej Properties|GRANULES Granules India|GRASIM Grasim Industries|HAL Hindustan Aeronautics|HAVELLS Havells India|HCLTECH HCL Technologies|HDFCAMC HDFC AMC|HDFCBANK HDFC Bank|HDFCLIFE HDFC Life|HEROMOTOCO Hero MotoCorp|HFCL HFCL|HINDALCO Hindalco|HINDCOPPER Hindustan Copper|HINDPETRO Hindustan Petroleum HPCL|HINDUNILVR Hindustan Unilever HUL|HINDZINC Hindustan Zinc|HUDCO HUDCO|HYUNDAI Hyundai Motor India|ICICIBANK ICICI Bank|ICICIGI ICICI Lombard|ICICIPRULI ICICI Prudential Life|IDEA Vodafone Idea|IDFCFIRSTB IDFC First Bank|IEX Indian Energy Exchange|IGL Indraprastha Gas|INDHOTEL Indian Hotels Taj|INDIANB Indian Bank|INDIGO InterGlobe Aviation Indigo|INDUSINDBK IndusInd Bank|INDUSTOWER Indus Towers|INFY Infosys|INOXWIND Inox Wind|IOC Indian Oil|IRB IRB Infrastructure|IRCTC IRCTC|IREDA IREDA|IRFC Indian Railway Finance|ITC ITC|JINDALSTEL Jindal Steel|JIOFIN Jio Financial Services|JSWENERGY JSW Energy|JSWSTEEL JSW Steel|JUBLFOOD Jubilant FoodWorks|KALYANKJIL Kalyan Jewellers|KAYNES Kaynes Technology|KEI KEI Industries|KFINTECH KFin Technologies|KOTAKBANK Kotak Mahindra Bank|KPITTECH KPIT Technologies|LAURUSLABS Laurus Labs|LICHSGFIN LIC Housing Finance|LICI LIC India|LODHA Lodha Macrotech|LT Larsen and Toubro L&T|LTF L&T Finance|LTIM LTIMindtree|LUPIN Lupin|M&M Mahindra and Mahindra|MANAPPURAM Manappuram Finance|MANKIND Mankind Pharma|MARICO Marico|MARUTI Maruti Suzuki|MAXHEALTH Max Healthcare|MAZDOCK Mazagon Dock|MCX MCX|MFSL Max Financial|MGL Mahanagar Gas|MOTHERSON Samvardhana Motherson|MPHASIS Mphasis|MUTHOOTFIN Muthoot Finance|NATIONALUM National Aluminium Nalco|NAUKRI Info Edge Naukri|NBCC NBCC|NCC NCC|NESTLEIND Nestle India|NHPC NHPC|NMDC NMDC|NTPC NTPC|NUVAMA Nuvama Wealth|NYKAA Nykaa FSN|OBEROIRLTY Oberoi Realty|OFSS Oracle Financial Services|OIL Oil India|ONGC ONGC|PAGEIND Page Industries|PATANJALI Patanjali Foods|PAYTM Paytm One97|PEL Piramal Enterprises|PERSISTENT Persistent Systems|PETRONET Petronet LNG|PFC Power Finance Corporation|PGEL PG Electroplast|PHOENIXLTD Phoenix Mills|PIDILITIND Pidilite Industries|PIIND PI Industries|PNB Punjab National Bank|PNBHOUSING PNB Housing Finance|POLICYBZR PB Fintech Policybazaar|POLYCAB Polycab India|POONAWALLA Poonawalla Fincorp|POWERGRID Power Grid|PPLPHARMA Piramal Pharma|PRESTIGE Prestige Estates|RBLBANK RBL Bank|RECLTD REC Ltd|RELIANCE Reliance Industries|RVNL Rail Vikas Nigam|SAIL Steel Authority of India|SBICARD SBI Cards|SBILIFE SBI Life|SBIN State Bank of India SBI|SHREECEM Shree Cement|SHRIRAMFIN Shriram Finance|SIEMENS Siemens|SJVN SJVN|SOLARINDS Solar Industries|SONACOMS Sona BLW|SRF SRF|SUNPHARMA Sun Pharma|SUPREMEIND Supreme Industries|SUZLON Suzlon Energy|SWIGGY Swiggy|SYNGENE Syngene|TATACHEM Tata Chemicals|TATACOMM Tata Communications|TATACONSUM Tata Consumer|TATAELXSI Tata Elxsi|TATAPOWER Tata Power|TATASTEEL Tata Steel|TATATECH Tata Technologies|TCS Tata Consultancy Services|TECHM Tech Mahindra|TIINDIA Tube Investments|TITAGARH Titagarh Rail|TITAN Titan Company|TMCV Tata Motors Commercial Vehicles|TMPV Tata Motors Passenger Vehicles|TORNTPHARM Torrent Pharma|TORNTPOWER Torrent Power|TRENT Trent|TVSMOTOR TVS Motor|ULTRACEMCO UltraTech Cement|UNIONBANK Union Bank of India|UNITDSPR United Spirits|UNOMINDA Uno Minda|UPL UPL|VBL Varun Beverages|VEDL Vedanta|VOLTAS Voltas|WAAREEENER Waaree Energies|WIPRO Wipro|YESBANK Yes Bank|ZYDUSLIFE Zydus Lifesciences`
+    .split("|").map(s => { const i = s.indexOf(" "); return { sym: s.slice(0, i), name: s.slice(i + 1) }; });
+  const squash = s => s.toUpperCase().replace(/[^A-Z0-9&]/g, "");
+  let suggPick = -1;
+  function stockMatches(q) {
+    const Q = squash(q); if (Q.length < 2) return [];
+    const score = s => s.sym.startsWith(Q) ? 0 : squash(s.name).startsWith(Q) ? 1
+      : s.name.toUpperCase().split(/\s+/).some(w => squash(w).startsWith(Q)) ? 2
+      : (s.sym.includes(Q) || squash(s.name).includes(Q)) ? 3 : 9;
+    return STOCKS.map(s => [score(s), s]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0] || a[1].sym.localeCompare(b[1].sym)).slice(0, 12).map(x => x[1]);
+  }
+  function hideSugg() { $("sugg").hidden = true; suggPick = -1; }
+  function showSugg() {
+    const box = $("sugg"), q = $("sName").value.trim(), list = stockMatches(q);
+    if (!list.length || (list.length === 1 && list[0].sym === q.toUpperCase())) return hideSugg();
+    box.innerHTML = ""; suggPick = -1;
+    for (const s of list) {
+      const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "option"); b.dataset.sym = s.sym;
+      b.textContent = s.sym; const sm = document.createElement("small"); sm.textContent = s.name; b.append(sm);
+      box.append(b);
+    }
+    box.hidden = false;
+  }
+  function pickStock(sym) {
+    $("sName").value = sym; hideSugg(); render();
+    (state.sSeg !== "EQ" ? $("sStrike") : $("sEntry")).focus();
+  }
+  $("sName").addEventListener("input", showSugg);
+  $("sName").addEventListener("blur", () => setTimeout(hideSugg, 150));
+  $("sugg").addEventListener("mousedown", e => e.preventDefault());
+  $("sugg").addEventListener("click", e => { const b = e.target.closest("button"); if (b) pickStock(b.dataset.sym); });
+  $("sName").addEventListener("keydown", e => {
+    const box = $("sugg"); if (box.hidden) return;
+    const items = [...box.querySelectorAll("button")];
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault(); suggPick = (suggPick + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+      items.forEach((b, i) => b.classList.toggle("on", i === suggPick));
+    } else if (e.key === "Enter") {
+      e.preventDefault(); e.stopPropagation(); pickStock(items[Math.max(suggPick, 0)].dataset.sym);
+    } else if (e.key === "Escape") hideSugg();
+  });
 
   // ================= Start =================
   $("time").value = nowIST();
