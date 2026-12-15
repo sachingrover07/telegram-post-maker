@@ -172,9 +172,12 @@
     <div class="row">
       <div>
         <label>Index</label>
-        <div class="seg" id="index">
+        <div class="seg" id="index" style="flex-wrap:wrap">
           <button data-v="NIFTY" class="on">NIFTY</button>
           <button data-v="SENSEX">SENSEX</button>
+          <button data-v="BANKNIFTY">BANKNIFTY</button>
+          <button data-v="FINNIFTY">FINNIFTY</button>
+          <button data-v="MIDCPNIFTY">MIDCP</button>
         </div>
       </div>
       <div>
@@ -298,8 +301,8 @@
   </details>
 
   <div class="rules" id="optRules">
-    Rules: Target T1/T2/T3 = Entry +30 / +60 / +90. Risk: NIFTY = Entry −30, SENSEX = Entry −50.<br>
-    Strike ~2xxxx = NIFTY, ~8xxxx = SENSEX (apne aap chun leta hai).
+    Rules: Target T1/T2/T3 = Entry +30 / +60 / +90. Risk: NIFTY, FINNIFTY, MIDCP = Entry −30; SENSEX, BANKNIFTY = Entry −50.<br>
+    Strike gap: NIFTY 50, SENSEX 100, BANKNIFTY 100, FINNIFTY 50, MIDCP 25. Strike se index apne aap chun leta hai.
   </div>
 </main>
 
@@ -396,13 +399,24 @@
     return f ? `${text}\n\n${f}` : text;
   }
 
+  // ================= Index settings =================
+  // icon: heading ka emoji (SENSEX purane format jaisa bina space), risk: Entry se kitna neeche,
+  // step: strike gap, atm: shuru ka ATM, range: is index ke strike kis daire mein hote hain
+  const IDX = {
+    NIFTY:      { icon: "📊 ", risk: 30, step: 50,  atm: 25800, range: [15000, 40000] },
+    SENSEX:     { icon: "📈",  risk: 50, step: 100, atm: 84800, range: [62000, 130000] },
+    BANKNIFTY:  { icon: "📊 ", risk: 50, step: 100, atm: 59000, range: [40000, 80000] },
+    FINNIFTY:   { icon: "📊 ", risk: 30, step: 50,  atm: 27500, range: [15000, 45000] },
+    MIDCPNIFTY: { icon: "📊 ", risk: 30, step: 25,  atm: 13500, range: [7000, 22000] }
+  };
+
   // ================= Post banana =================
   // call = ek trade ka data; usi se new call aur saare update posts bante hain
   function derive(c) {
     if (c.kind === "option") {
-      const isNifty = c.index === "NIFTY", E = fmt(c.entry);
-      const sl = c.entry - (isNifty ? 30 : 50);
-      const title = isNifty ? `📊 NIFTY ${c.strike} ${c.opt}` : `📈SENSEX ${c.strike} ${c.opt}`;
+      const ix = IDX[c.index] || IDX.NIFTY, E = fmt(c.entry);
+      const sl = c.entry - ix.risk;
+      const title = `${ix.icon}${c.index} ${c.strike} ${c.opt}`;
       return {
         label: `${c.index} ${c.strike} ${c.opt}`, newHead: `${title} | STUDY`, E,
         targets: [c.entry + 30, c.entry + 60, c.entry + 90], sl,
@@ -586,10 +600,12 @@
     if (canSend()) $("sendBtn").click();
   });
 
+  // Abhi wala index strike ke daire mein ho toh wahi rakho, warna pehla jo fit ho
   function indexFromStrike(s) {
-    if (s >= 10000 && s < 40000) return "NIFTY";
-    if (s >= 60000 && s < 120000) return "SENSEX";
-    return null;
+    const fits = k => s >= IDX[k].range[0] && s < IDX[k].range[1];
+    if (!s) return null;
+    if (fits(state.index)) return state.index;
+    return ["NIFTY", "SENSEX", "BANKNIFTY", "MIDCPNIFTY", "FINNIFTY"].find(fits) || null;
   }
   $("strike").addEventListener("input", () => {
     const idx = indexFromStrike(Number($("strike").value));
@@ -602,11 +618,12 @@
     const t = $("quick").value.trim().toLowerCase();
     const hint = $("quickHint");
     if (!t) { hint.textContent = ""; return; }
-    let idx = /sensex|sx\b/.test(t) ? "SENSEX" : /nifty|nf\b/.test(t) ? "NIFTY" : null;
+    let idx = /bank\s*nifty|\bbnf|\bbn\b/.test(t) ? "BANKNIFTY" : /fin\s*nifty|\bfn\b/.test(t) ? "FINNIFTY"
+      : /midcp|midcap|mid\s*cap/.test(t) ? "MIDCPNIFTY" : /sensex|sx\b/.test(t) ? "SENSEX" : /nifty|nf\b/.test(t) ? "NIFTY" : null;
     const opt = /\bpe\b|\dpe\b|put/.test(t) ? "PE" : /\bce\b|\dce\b|call/.test(t) ? "CE" : null;
     const nums = (t.match(/\d+(\.\d+)?/g) || []).map(Number);
-    const strike = nums.find(n => n >= 10000);
-    const entry = nums.find(n => n < 10000);
+    const strike = nums.find(n => n >= 5000);
+    const entry = nums.find(n => n < 5000);
     if (strike) { $("strike").value = strike; idx = idx || indexFromStrike(strike); }
     if (entry !== undefined) $("entry").value = entry;
     if (idx) setSeg("index", idx);
@@ -1046,7 +1063,8 @@
   });
 
   // ================= Strike chain: ATM ke upar-neeche 10-10 strikes =================
-  const STEP = { NIFTY: 50, SENSEX: 100 }, DEF_ATM = { NIFTY: 25800, SENSEX: 84800 };
+  const STEP = {}, DEF_ATM = {};
+  for (const k in IDX) { STEP[k] = IDX[k].step; DEF_ATM[k] = IDX[k].atm; }
   const roundAtm = v => Math.round(v / STEP[state.index]) * STEP[state.index];
   function loadAtm() {
     $("atm").value = localStorage.getItem("tg_atm_" + state.index) || DEF_ATM[state.index];
