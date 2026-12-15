@@ -207,8 +207,8 @@
 
   <div class="card">
     <div class="row" style="margin-top:0;margin-bottom:12px">
-      <div><label for="time">Time (IST)</label><input id="time" class="go" placeholder="10:15 AM"></div>
-      <div style="display:flex;align-items:flex-end"><button class="btn alt" id="nowBtn" style="width:100%">⏰ Abhi ka time</button></div>
+      <div><label for="time">Time (IST)</label><input id="time" class="go" placeholder="Auto: abhi ka time"></div>
+      <div style="display:flex;align-items:flex-end"><button class="btn alt" id="nowBtn" style="width:100%">⏰ Auto time</button></div>
     </div>
     <label>Post type</label>
     <div class="seg type" id="type">
@@ -590,7 +590,13 @@
     (state.mode === "stock" ? $("sName") : $("quick")).focus();
   });
   ["sName", "sStrike", "sEntry", "sSL", "sT1", "sT2", "sT3", "sWhen", "entry", "time"].forEach(id => $(id).addEventListener("input", render));
-  $("nowBtn").addEventListener("click", () => { $("time").value = nowIST(); render(); });
+  // Time khaali = auto (hamesha abhi ka time). Khud likho toh wahi time us post par.
+  $("nowBtn").addEventListener("click", () => { $("time").value = ""; tickTime(); render(); });
+  function tickTime() {
+    $("time").placeholder = `${nowIST()} (auto)`;
+    if (!$("time").value.trim() && !dirty && !summaryMode) render();
+  }
+  setInterval(tickTime, 15000);
 
   // Enter dabane par post bhejo (sirf post wale khano mein)
   document.addEventListener("keydown", e => {
@@ -928,7 +934,7 @@
       ["sEntry", "sSL", "sT1", "sT2", "sT3", "sWhen"].forEach(k => { $(k).value = ""; });
       applyLayout();
     }
-    setSeg("type", "reentry"); $("time").value = nowIST(); render();
+    setSeg("type", "reentry"); $("time").value = ""; render();
     const f = m === "option" ? $("entry") : $("sEntry");
     f.scrollIntoView({ behavior: "smooth", block: "center" }); f.focus();
     showHint(m === "option" ? "quickHint" : "stockHint", "🔁 Naya entry price daalo" + (m === "stock" ? ", SL aur target bhi" : "") + ", phir Enter. Purani call ke reply mein jayega.");
@@ -1034,19 +1040,22 @@
       : ["quick", "strike", "entry"];
     ids.forEach(id => { $(id).value = ""; });
     if (state.mode === "option") showHint("quickHint", "");
-    $("time").value = nowIST();
+    $("time").value = "";
     render();
     (state.mode === "stock" ? $("sName") : $("quick")).focus();
   }
 
+  const autoTime = () => !$("time").value.trim() && !dirty && !summaryMode;
   $("sendBtn").addEventListener("click", async () => {
     if (!canSend() || sending || !ready("sendHint")) return;
-    const text = $("out").value.trim();
+    if (autoTime()) render();   // bhejte waqt bilkul abhi ka time
+    let text = $("out").value.trim();
     const kind = summaryMode ? "summary" : state.type === "new" ? "new" : state.type === "reentry" ? "reentry" : "update";
     const call = kind === "summary" ? null : (formCall().call || null);
     const rec = kind === "update" && call ? findRecord(call) : kind === "reentry" && call ? findContract(call) : null;
     const token = await getToken(`${rec ? "↪️ Reply: " + derive(rec.call).label + "\n" : ""}➡️ ${getChats().join(", ")}\n\n${text}`);
     if (!token) return;
+    if (autoTime()) { render(); text = $("out").value.trim(); }   // PIN mein der lagi ho toh time phir se
     sending = true; updateButtons(); showHint("sendHint", "Bhej raha hoon...");
     const res = await broadcast(token, text, { replyTo: rec && rec.msgs, pin: kind === "new" && call && getW().pin });
     if (res.done.length) {
@@ -1152,7 +1161,7 @@
   });
 
   // ================= Start =================
-  $("time").value = nowIST();
+  $("time").value = ""; $("time").placeholder = `${nowIST()} (auto)`;
   setSeg("mode", localStorage.getItem("tg_mode") === "stock" ? "stock" : "option");
   loadW();
   applyLayout();
