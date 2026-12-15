@@ -243,11 +243,29 @@
   <div class="card">
     <div class="head">
       <div style="font-weight:600">📋 Bheji hui calls</div>
-      <button class="btn alt small" id="summaryBtn">📊 Aaj ka summary</button>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button class="btn alt small" id="summaryBtn">📊 Aaj ka summary</button>
+        <button class="btn alt small" id="closeBtn">🔔 Market close</button>
+      </div>
     </div>
     <div class="rules" style="margin-top:4px">Ek tap mein update; woh asli call ke reply mein jayega.</div>
     <div id="log" style="margin-top:8px"></div>
     <div class="hint" id="logHint"></div>
+  </div>
+
+  <div class="card">
+    <div style="font-weight:600">🗳 Roz ka poll</div>
+    <div class="rules" style="margin-top:4px">Ek baar likho, yaad rahega. Roz bas button dabao, poll dono channels par jayega.</div>
+    <label for="pollQ" style="margin-top:10px">Sawaal</label>
+    <input id="pollQ" autocomplete="off" maxlength="300">
+    <label for="pollOpts" style="margin-top:10px">Options (har line mein ek, 2 se 10)</label>
+    <textarea id="pollOpts" rows="3" maxlength="1000"></textarea>
+    <label class="check"><input type="checkbox" id="pollMulti"> Ek se zyada option chun sakein</label>
+    <div class="actions">
+      <button class="btn" id="pollBtn">🗳 Poll bhejo</button>
+      <button class="btn alt small" id="pollReset">Default</button>
+    </div>
+    <div class="hint" id="pollHint"></div>
   </div>
 
   <details class="card" id="wording">
@@ -261,6 +279,8 @@
     <div style="margin-top:10px"><label for="wGo">🟢 Ab lo wali line</label><input id="wGo" class="w" data-k="go"></div>
     <div style="margin-top:10px"><label for="wCancel">🚫 Cancel wali line</label><input id="wCancel" class="w" data-k="cancel"></div>
     <div style="margin-top:10px"><label for="wExit">🚪 Exit wali line</label><input id="wExit" class="w" data-k="exit"></div>
+    <div style="margin-top:10px"><label for="wClose">🔔 Market close: upar ki line</label><input id="wClose" class="w" data-k="close"></div>
+    <div style="margin-top:10px"><label for="wCloseEnd">🔔 Market close: aakhri line</label><input id="wCloseEnd" class="w" data-k="closeEnd"></div>
     <div style="margin-top:10px"><label for="wFooter">Sabse neeche (khaali = kuch nahi)</label>
       <input id="wFooter" class="w" data-k="footer" placeholder="Jaise: 👉 Join: t.me/stockmarketguruji07"></div>
     <div style="margin-top:14px;font-weight:600;font-size:14px">🔗 Har channel ka apna join link</div>
@@ -359,6 +379,8 @@
     go: "🟢 Ab entry le sakte hain.",
     cancel: "🚫 Yeh call cancel. Entry nahi leni, trade avoid karein.",
     exit: "🚪 Abhi ke price par trade se bahar nikal jaayein.",
+    close: "✅ Aaj achha profit hua, calls badhiya chali! 🎯🔥",
+    closeEnd: "Kal phir milenge naye levels ke saath 🙏",
     footer: "", bold: true, pin: false
   };
   function getW() { try { return { ...DEF_W, ...JSON.parse(localStorage.getItem(KEY_W) || "{}") }; } catch { return { ...DEF_W }; } }
@@ -1005,10 +1027,30 @@
   }
 
   // ---- Aaj ka summary ----
+  function showSpecial(text, msg) {   // preview mein summary/close jaisi post, bina call record ke
+    $("out").value = text; summaryMode = true; dirty = false; updateButtons();
+    showHint("logHint", msg);
+    $("out").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  $("closeBtn").addEventListener("click", () => {
+    const W = getW(), s = daySummary();
+    const date = new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
+    showSpecial(finish([`🔔 MARKET CLOSED | ${date}`, `⏰ ${nowIST()}`, "", wl(W, "close"),
+      ...(s ? ["", "📋 Aaj ki calls:", ...s.lines, "", s.tally] : []), "", wl(W, "closeEnd"), "", wl(W, "edu")], W),
+      "Market close post preview mein hai. Chahein toh badlo, phir Send dabao.");
+  });
   $("summaryBtn").addEventListener("click", () => {
+    const s = daySummary();
+    if (!s) return showHint("logHint", "Aaj koi call nahi bheji, summary nahi ban sakti.", "err");
+    const W = getW();
+    const date = new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
+    showSpecial(finish([`📊 AAJ KA SUMMARY | ${date}`, `⏰ ${nowIST()}`, "", ...s.lines, "", s.tally, "", wl(W, "edu")], W),
+      "Summary preview mein aa gayi. Chahein toh badlo, phir Send dabao.");
+  });
+  function daySummary() {
     const recs = loadLog().filter(r => r.day === todayIST()).reverse();
-    if (!recs.length) return showHint("logHint", "Aaj koi call nahi bheji, summary nahi ban sakti.", "err");
-    const W = getW(), count = { t: 0, sl: 0, cost: 0, open: 0, focus: 0, cancel: 0, exit: 0 };
+    if (!recs.length) return null;
+    const count = { t: 0, sl: 0, cost: 0, open: 0, focus: 0, cancel: 0, exit: 0 };
     const lines = recs.map(r => {
       const d = derive(r.call);
       if (r.cancel) { count.cancel++; return `🚫 ${d.label}: cancel (trade nahi hua)`; }
@@ -1025,12 +1067,38 @@
       if (r.call.focus) { count.focus++; return `👀 ${d.label}: focus (${r.call.term})`; }
       count.open++; return `⏳ ${d.label}: open`;
     });
-    const date = new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
     const tally = [`✅ Target: ${count.t}`, `❌ SL: ${count.sl}`, count.cost ? `⚪ Cost: ${count.cost}` : null, count.open ? `⏳ Open: ${count.open}` : null, count.focus ? `👀 Focus: ${count.focus}` : null, count.exit ? `🚪 Exit: ${count.exit}` : null, count.cancel ? `🚫 Cancel: ${count.cancel}` : null].filter(Boolean).join(" | ");
-    $("out").value = finish([`📊 AAJ KA SUMMARY | ${date}`, `⏰ ${nowIST()}`, "", ...lines, "", tally, "", wl(W, "edu")], W);
-    summaryMode = true; dirty = false; updateButtons();
-    showHint("logHint", "Summary preview mein aa gayi. Chahein toh badlo, phir Send dabao.");
-    $("out").scrollIntoView({ behavior: "smooth", block: "center" });
+    return { lines, tally };
+  }
+
+  // ---- Roz ka poll ----
+  const KEY_POLL = "tg_poll";
+  const DEF_POLL = { q: "Today Market Open 📊", opts: "Will open on call\nWill open on put", multi: false };
+  function getPoll() { try { return { ...DEF_POLL, ...JSON.parse(localStorage.getItem(KEY_POLL) || "{}") }; } catch { return { ...DEF_POLL }; } }
+  function loadPoll() { const p = getPoll(); $("pollQ").value = p.q; $("pollOpts").value = p.opts; $("pollMulti").checked = !!p.multi; }
+  const savePoll = () => localStorage.setItem(KEY_POLL, JSON.stringify({ q: $("pollQ").value, opts: $("pollOpts").value, multi: $("pollMulti").checked }));
+  ["pollQ", "pollOpts"].forEach(id => $(id).addEventListener("input", savePoll));
+  $("pollMulti").addEventListener("change", savePoll);
+  $("pollReset").addEventListener("click", () => { localStorage.removeItem(KEY_POLL); loadPoll(); showHint("pollHint", ""); });
+  $("pollBtn").addEventListener("click", async () => {
+    if (sending || !ready("pollHint")) return;
+    const q = $("pollQ").value.trim(), opts = $("pollOpts").value.split("\n").map(s => s.trim()).filter(Boolean);
+    if (!q) return showHint("pollHint", "Sawaal likho.", "err");
+    if (opts.length < 2 || opts.length > 10) return showHint("pollHint", "Options 2 se 10 hone chahiye (har line mein ek).", "err");
+    if (opts.some(o => o.length > 100)) return showHint("pollHint", "Har option 100 akshar se chhota rakho.", "err");
+    const token = await getToken(`🗳 POLL\n➡️ ${getChats().join(", ")}\n\n${q}\n${opts.map(o => "▫️ " + o).join("\n")}`, "🔒 PIN daalkar poll bhejein", "🗳 Bhejo");
+    if (!token) return;
+    sending = true; showHint("pollHint", "Bhej raha hoon...");
+    const res = { done: [], failed: [] };
+    for (const ch of getChats()) {
+      try {
+        const r = await tg(token, "sendPoll", { chat_id: ch, question: q, options: opts.map(text => ({ text })),
+          is_anonymous: true, allows_multiple_answers: $("pollMulti").checked });
+        if (r.ok) res.done.push(ch); else res.failed.push(`${ch}: ${friendlyError(r.description || "Error")}`);
+      } catch { res.failed.push(`${ch}: internet ya Telegram se connect nahi hua`); }
+    }
+    sending = false;
+    showHint("pollHint", resultText(res), res.failed.length ? "err" : "ok");
   });
 
   // ================= Main Send =================
@@ -1163,7 +1231,7 @@
   // ================= Start =================
   $("time").value = ""; $("time").placeholder = `${nowIST()} (auto)`;
   setSeg("mode", localStorage.getItem("tg_mode") === "stock" ? "stock" : "option");
-  loadW();
+  loadW(); loadPoll();
   applyLayout();
   loadAtm(); chainReady = true;
   render();
