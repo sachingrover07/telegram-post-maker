@@ -115,7 +115,7 @@
       <input id="botToken" type="password" placeholder="123456789:ABC..." autocomplete="off" spellcheck="false">
     </div>
     <div style="margin-top:10px">
-      <label for="chatId">Channels (har line mein ek: @mychannel ya -100...)</label>
+      <label for="chatId">Channels (har line mein ek: @mychannel, t.me link ya -100...)</label>
       <textarea id="chatId" rows="3" placeholder="@channel1&#10;@channel2" autocomplete="off" spellcheck="false"></textarea>
     </div>
     <div class="actions">
@@ -284,7 +284,14 @@ ${slLine}
   // ---- Bot settings (sirf is browser ke localStorage mein) ----
   const KEY_T = "tg_bot_token", KEY_C = "tg_chat_id";
   const KEY_SEL = "tg_selected";
-  const parseChats = s => [...new Set(s.split(/[\n,]+/).map(x => x.trim()).filter(Boolean))];
+  // "https://t.me/name", "t.me/name", "name" ya "@name" -> "@name"; "-100..." ID waisa hi
+  function normChat(x) {
+    x = x.trim().replace(/^https?:\/\//i, "").replace(/^(www\.)?(t\.me|telegram\.me|telegram\.dog)\//i, "@")
+         .replace(/[/?#].*$/, "");
+    if (/^-?\d+$/.test(x) || x.startsWith("@") || x.startsWith("+")) return x;
+    return x ? "@" + x : x;
+  }
+  const parseChats = s => [...new Set(s.split(/[\n,\s]+/).map(normChat).filter(Boolean))];
   const getCfg = () => ({ token: localStorage.getItem(KEY_T) || "", chats: parseChats(localStorage.getItem(KEY_C) || "") });
 
   function showHint(id, msg, cls) { const h = $(id); h.className = "hint" + (cls ? " " + cls : ""); h.textContent = msg; }
@@ -308,6 +315,8 @@ ${slLine}
     const token = $("botToken").value.trim(), chats = parseChats($("chatId").value);
     if (!/^\d+:[\w-]{20,}$/.test(token)) return showHint("setHint", "Token sahi format mein nahi lag raha.", "err");
     if (!chats.length) return showHint("setHint", "Kam se kam ek channel daalein.", "err");
+    const priv = chats.filter(c => /^(\+|@\+|@joinchat)/i.test(c));
+    if (priv.length) return showHint("setHint", "Private invite link (t.me/+...) se bot post nahi kar sakta. Channel ka -100... ID daalein.", "err");
     const bad = chats.filter(c => !/^(@\w{4,}|-?\d+)$/.test(c));
     if (bad.length) return showHint("setHint", "Yeh channel sahi format mein nahi: " + bad.join(", "), "err");
     showHint("setHint", "Check kar raha hoon...");
