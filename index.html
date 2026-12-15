@@ -18,6 +18,12 @@
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
   label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
   textarea { font-family: inherit; resize: vertical; }
+  .tabs { display: flex; gap: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 5px; margin-bottom: 14px; }
+  .tabs button { flex: 1; padding: 11px; font-size: 16px; font-weight: 600; border: 0; border-radius: 10px; cursor: pointer;
+                 background: transparent; color: var(--muted); }
+  .tabs button.on { background: var(--accent); color: #fff; }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-top: 10px; }
+  [hidden] { display: none !important; }
   .modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 14px; z-index: 10; }
   .modal[hidden] { display: none; }
   .modal .box { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; width: 100%; max-width: 440px; }
@@ -53,11 +59,61 @@
 <body>
 <main>
   <h1>📢 Telegram Post Maker</h1>
-  <div class="sub">Option STUDY post aur update post, ek click mein copy.</div>
+  <div class="sub">Option aur Stock STUDY post. Bharo, Enter dabao, post channel par.</div>
 
-  <div class="card">
+  <div class="tabs" id="mode">
+    <button data-v="option" class="on">📊 Option</button>
+    <button data-v="stock">💹 Stock</button>
+  </div>
+
+  <div class="card" id="stockCard" hidden>
+    <div class="row" style="margin-top:0">
+      <div><label for="sName">Stock naam</label>
+        <input id="sName" class="go" placeholder="RELIANCE" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+      <div>
+        <label>Trade</label>
+        <div class="seg" id="sTerm">
+          <button data-v="INTRADAY" class="on">Intraday</button>
+          <button data-v="POSITIONAL">Positional</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label>Kya</label>
+        <div class="seg" id="sSeg">
+          <button data-v="EQ" class="on">Stock</button>
+          <button data-v="CE">CE</button>
+          <button data-v="PE">PE</button>
+        </div>
+      </div>
+      <div id="sSideBox">
+        <label>Buy / Sell</label>
+        <div class="seg" id="sSide">
+          <button data-v="BUY" class="on">Buy</button>
+          <button data-v="SELL">Sell</button>
+        </div>
+      </div>
+      <div id="sStrikeBox" hidden><label for="sStrike">Strike</label>
+        <input id="sStrike" class="go" inputmode="decimal" placeholder="2500"></div>
+    </div>
+
+    <div class="row">
+      <div><label for="sEntry">Entry ₹</label><input id="sEntry" class="go" inputmode="decimal" placeholder="2450"></div>
+      <div><label for="sSL">SL ₹</label><input id="sSL" class="go" inputmode="decimal" placeholder="2420"></div>
+    </div>
+    <div class="row3">
+      <div><label for="sT1">T1 ₹</label><input id="sT1" class="go" inputmode="decimal" placeholder="2480"></div>
+      <div><label for="sT2">T2 ₹</label><input id="sT2" class="go" inputmode="decimal" placeholder="khaali chalega"></div>
+      <div><label for="sT3">T3 ₹</label><input id="sT3" class="go" inputmode="decimal" placeholder="khaali chalega"></div>
+    </div>
+    <div class="hint" id="stockHint"></div>
+  </div>
+
+  <div class="card" id="optCard">
     <label for="quick">Jaldi likho (jaise: Nifty 25800 CE 120 ya 84800 pe 340)</label>
-    <input id="quick" placeholder="Nifty 25800 CE 120" autocomplete="off">
+    <input id="quick" class="go" placeholder="Nifty 25800 CE 120" autocomplete="off">
     <div class="hint" id="quickHint"></div>
 
     <div class="row">
@@ -78,17 +134,16 @@
     </div>
 
     <div class="row">
-      <div><label for="strike">Strike</label><input id="strike" inputmode="numeric" placeholder="25800"></div>
-      <div><label for="entry">Entry ₹</label><input id="entry" inputmode="decimal" placeholder="120"></div>
-    </div>
-
-    <div class="row">
-      <div><label for="time">Time (IST)</label><input id="time" placeholder="10:15 AM"></div>
-      <div style="display:flex;align-items:flex-end"><button class="btn alt" id="nowBtn" style="width:100%">⏰ Abhi ka time</button></div>
+      <div><label for="strike">Strike</label><input id="strike" class="go" inputmode="numeric" placeholder="25800"></div>
+      <div><label for="entry">Entry ₹</label><input id="entry" class="go" inputmode="decimal" placeholder="120"></div>
     </div>
   </div>
 
   <div class="card">
+    <div class="row" style="margin-top:0;margin-bottom:12px">
+      <div><label for="time">Time (IST)</label><input id="time" class="go" placeholder="10:15 AM"></div>
+      <div style="display:flex;align-items:flex-end"><button class="btn alt" id="nowBtn" style="width:100%">⏰ Abhi ka time</button></div>
+    </div>
     <label>Post type</label>
     <div class="seg type" id="type">
       <button data-v="new" class="on">New call</button>
@@ -152,7 +207,7 @@
     </div>
   </div>
 
-  <div class="rules">
+  <div class="rules" id="optRules">
     Rules: Target T1/T2/T3 = Entry +30 / +60 / +90. Risk: NIFTY = Entry −30, SENSEX = Entry −50.<br>
     Strike ~2xxxx = NIFTY, ~8xxxx = SENSEX (apne aap chun leta hai).
   </div>
@@ -161,7 +216,7 @@
 
 <script>
   const $ = id => document.getElementById(id);
-  const state = { index: "NIFTY", opt: "CE", type: "new" };
+  const state = { mode: "option", index: "NIFTY", opt: "CE", type: "new", sTerm: "INTRADAY", sSeg: "EQ", sSide: "BUY" };
 
   function nowIST() {
     return new Date().toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true });
@@ -171,11 +226,37 @@
     state[groupId] = value;
     $(groupId).querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === value));
   }
-  ["index", "opt", "type"].forEach(g => {
+  ["index", "opt", "type", "sTerm", "sSeg", "sSide"].forEach(g => {
     $(g).addEventListener("click", e => {
       const b = e.target.closest("button"); if (!b) return;
-      setSeg(g, b.dataset.v); render();
+      setSeg(g, b.dataset.v); applyLayout(); render();
     });
+  });
+
+  // ---- Option / Stock tab ----
+  function applyLayout() {
+    const stock = state.mode === "stock";
+    $("optCard").hidden = stock; $("optRules").hidden = stock; $("stockCard").hidden = !stock;
+    const isOpt = state.sSeg !== "EQ";
+    $("sSideBox").hidden = isOpt; $("sStrikeBox").hidden = !isOpt;
+    $("sEntry").placeholder = isOpt ? "45" : "2450";
+    $("sSL").placeholder = isOpt ? "35" : (state.sSide === "SELL" ? "2480" : "2420");
+    $("sT1").placeholder = isOpt ? "55" : (state.sSide === "SELL" ? "2420" : "2480");
+  }
+  $("mode").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    setSeg("mode", b.dataset.v); localStorage.setItem("tg_mode", b.dataset.v);
+    applyLayout(); render();
+    (state.mode === "stock" ? $("sName") : $("quick")).focus();
+  });
+  ["sName", "sStrike", "sEntry", "sSL", "sT1", "sT2", "sT3"].forEach(id => $(id).addEventListener("input", render));
+
+  // Enter dabane par post bhejo (sirf post wale khano mein, settings mein nahi)
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Enter" || !e.target.classList || !e.target.classList.contains("go")) return;
+    e.preventDefault();
+    if (!$("pinModal").hidden) return;
+    if (buildPost()) $("sendBtn").click();
   });
 
   // Strike se index pehchano
@@ -217,7 +298,96 @@
 
   const fmt = n => Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, "");
 
+  // ---- Stock post: entry, SL, targets khud bharo ----
+  let stockErr = "";
+  function buildStockPost() {
+    stockErr = "";
+    const num = id => { const v = $(id).value.trim(); return v === "" ? null : parseFloat(v); };
+    const name = $("sName").value.trim().toUpperCase();
+    const isOpt = state.sSeg !== "EQ";
+    const strike = $("sStrike").value.trim();
+    const entry = num("sEntry"), sl = num("sSL");
+    const tg = [num("sT1"), num("sT2"), num("sT3")];
+    const time = $("time").value.trim() || nowIST();
+
+    const miss = [];
+    if (!name) miss.push("stock naam"); if (isOpt && !strike) miss.push("strike");
+    if (entry === null) miss.push("entry"); if (sl === null) miss.push("SL"); if (tg[0] === null) miss.push("T1");
+    if (miss.length) { stockErr = "Bharo: " + miss.join(", "); return null; }
+    if ([entry, sl, ...tg].some(v => v !== null && (isNaN(v) || v <= 0))) { stockErr = "Sirf number daalein."; return null; }
+    if (tg[1] === null && tg[2] !== null) { stockErr = "T3 se pehle T2 bharo."; return null; }
+
+    // Buy (aur har option): SL < Entry < T1 < T2 < T3. Sell: ulta.
+    const up = isOpt || state.sSide === "BUY";
+    const targets = tg.filter(v => v !== null);
+    const chain = [sl, entry, ...targets];
+    const okOrder = chain.every((v, i) => i === 0 || (up ? v > chain[i - 1] : v < chain[i - 1]));
+    if (!okOrder) {
+      stockErr = up ? "Check karo: SL < Entry < T1 < T2 < T3 hona chahiye." : "Sell mein: SL > Entry > T1 > T2 > T3 hona chahiye.";
+      return null;
+    }
+
+    const label = isOpt ? `${name} ${strike} ${state.sSeg}` : name;
+    const E = fmt(entry);
+    const entryLine = isOpt ? `🔹 Entry: ₹${E}` : (up ? `🔹 Buy above: ₹${E}` : `🔹 Sell below: ₹${E}`);
+    const pts = v => fmt(Math.round(Math.abs(v - entry) * 100) / 100);
+
+    switch (state.type) {
+      case "new":
+        return `💹 ${label} | ${state.sTerm} | STUDY
+⏰ ${time}
+
+${entryLine}
+
+${targets.map((v, i) => `🎯T${i + 1} ₹${fmt(v)}`).join("\n")}
+
+🛑 SL: ₹${fmt(sl)}
+🔄 T1 ke baad SL cost (₹${E}) par
+
+📌 Avoid chasing momentum.
+⚠️Educational purpose only.
+Not a buy/sell recommendation`;
+
+      case "t1": case "t2": case "t3": {
+        const n = Number(state.type[1]), tgt = tg[n - 1];
+        if (tgt === null) { stockErr = `T${n} ka price bharo.`; return null; }
+        const head = n === targets.length && n > 1 ? "ALL TARGETS DONE" : `T${n} DONE`;
+        const slLine = n === 1 && targets.length > 1 ? `\n🔄 SL ab cost (₹${E}) par\n` : "";
+        return `✅ ${label} | ${head}
+
+${entryLine}
+🎯 T${n} ₹${fmt(tgt)} achieved (+${pts(tgt)} pts)
+⏰ ${time}
+${slLine}
+⚠️Educational purpose only.`;
+      }
+
+      case "sl":
+        return `❌ ${label} | SL HIT
+
+${entryLine}
+🛑 SL ₹${fmt(sl)} hit
+⏰ ${time}
+
+📌 Discipline > Prediction. Next level ka wait.
+
+⚠️Educational purpose only.`;
+
+      case "slcost":
+        return `⚪ ${label} | SL HIT AT COST
+
+${entryLine}
+🛑 No loss
+⏰ ${time}
+
+📌 Discipline > Prediction. Next level ka wait.
+
+⚠️Educational purpose only.`;
+    }
+  }
+
   function buildPost() {
+    if (state.mode === "stock") return buildStockPost();
     const strike = $("strike").value.trim();
     const entry = parseFloat($("entry").value);
     const time = $("time").value.trim() || nowIST();
@@ -288,7 +458,11 @@ ${slLine}
 
   function render() {
     const post = buildPost();
-    $("out").textContent = post || "Strike aur Entry daalo, post yahan dikhegi.";
+    $("out").textContent = post || (state.mode === "stock"
+      ? "Stock naam, Entry, SL aur T1 bharo, post yahan dikhegi."
+      : "Strike aur Entry daalo, post yahan dikhegi.");
+    const anyStock = ["sName", "sEntry", "sSL", "sT1"].some(id => $(id).value.trim());
+    showHint("stockHint", state.mode === "stock" && anyStock ? stockErr : "", "err");
     $("copyBtn").disabled = !post;
     $("sendBtn").disabled = !post;
     $("tgBtn").href = post ? "https://t.me/share/url?url=" + encodeURIComponent(post) : "https://t.me/";
@@ -430,7 +604,7 @@ ${slLine}
       $("pinPreview").textContent = preview;
       inp.value = ""; inp.style.display = needPin ? "" : "none";
       showHint("pinHint", "");
-      m.hidden = false; if (needPin) inp.focus();
+      m.hidden = false; (needPin ? inp : $("pinOk")).focus();   // Enter se hi Bhejo
       const close = val => { m.hidden = true; $("pinOk").onclick = $("pinCancel").onclick = inp.onkeydown = null; resolve(val); };
       $("pinOk").onclick = async () => {
         if (!needPin) return close(unlocked.token);
@@ -478,6 +652,8 @@ ${slLine}
   });
 
   $("time").value = nowIST();
+  setSeg("mode", localStorage.getItem("tg_mode") === "stock" ? "stock" : "option");
+  applyLayout();
   render();
   loadCfg();
 </script>
