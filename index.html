@@ -18,6 +18,9 @@
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
   label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
   textarea { font-family: inherit; resize: vertical; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 14px; z-index: 10; }
+  .modal[hidden] { display: none; }
+  .modal .box { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; width: 100%; max-width: 440px; }
   input, select, textarea { width: 100%; padding: 11px 12px; font-size: 16px; color: var(--text);
                   background: var(--bg); border: 1px solid var(--line); border-radius: 10px; outline: none; }
   input:focus, select:focus { border-color: var(--accent); }
@@ -114,6 +117,12 @@
       <label for="botToken">Bot token (@BotFather se)</label>
       <input id="botToken" type="password" placeholder="123456789:ABC..." autocomplete="off" spellcheck="false">
     </div>
+    <div class="row">
+      <div><label for="pin1">🔒 PIN (kam se kam 4 number)</label>
+        <input id="pin1" type="password" inputmode="numeric" autocomplete="off" placeholder="••••••"></div>
+      <div><label for="pin2">PIN dobara</label>
+        <input id="pin2" type="password" inputmode="numeric" autocomplete="off" placeholder="••••••"></div>
+    </div>
     <div style="margin-top:10px">
       <label for="chatId">Channels (har line mein ek: @mychannel, t.me link ya -100...)</label>
       <textarea id="chatId" rows="3" placeholder="@channel1&#10;@channel2" autocomplete="off" spellcheck="false"></textarea>
@@ -124,10 +133,24 @@
     </div>
     <div class="hint" id="setHint"></div>
     <div class="rules" style="margin-top:8px">
-      Token sirf isi phone/browser mein save hota hai, kahin aur nahi jaata (sirf Telegram ko post bhejte waqt).
+      Token PIN se lock (encrypt) hokar sirf isi phone/browser mein save hota hai; PIN kahin save nahi hota.
+      Sirf channels badalne ho toh token khaali chhodein, bas PIN daalein. PIN badalna ho toh token dobara daalein.
       Bot ko channel mein Admin banayein, "Post Messages" permission ke saath.
     </div>
   </details>
+
+  <div class="modal" id="pinModal" hidden>
+    <div class="box">
+      <div style="font-weight:600;margin-bottom:8px" id="pinTitle">🔒 PIN daalkar bhejein</div>
+      <pre id="pinPreview" style="max-height:38vh;overflow:auto;font-size:13px"></pre>
+      <input id="pinInput" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" style="margin-top:10px">
+      <div class="hint" id="pinHint"></div>
+      <div class="actions">
+        <button class="btn send" id="pinOk" style="margin-top:0">🚀 Bhejo</button>
+        <button class="btn alt" id="pinCancel">Cancel</button>
+      </div>
+    </div>
+  </div>
 
   <div class="rules">
     Rules: Target T1/T2/T3 = Entry +30 / +60 / +90. Risk: NIFTY = Entry −30, SENSEX = Entry −50.<br>
@@ -281,9 +304,13 @@ ${slLine}
     const t = $("toast"); t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 1200);
   });
 
-  // ---- Bot settings (sirf is browser ke localStorage mein) ----
-  const KEY_T = "tg_bot_token", KEY_C = "tg_chat_id";
-  const KEY_SEL = "tg_selected";
+  // ---- Bot settings (sirf is browser ke localStorage mein; token PIN se encrypt) ----
+  const KEY_T = "tg_bot_token";          // purana, bina lock wala token (sirf upgrade ke liye)
+  const KEY_ENC = "tg_bot_token_enc";    // PIN se encrypt kiya token
+  const KEY_C = "tg_chat_id", KEY_SEL = "tg_selected", KEY_FAIL = "tg_pin_fail";
+  const UNLOCK_MS = 15 * 60 * 1000;      // PIN ke baad 15 minute tak dobara nahi poochega
+  let unlocked = null;                   // { token, until } sirf memory mein
+
   // "https://t.me/name", "t.me/name", "name" ya "@name" -> "@name"; "-100..." ID waisa hi
   function normChat(x) {
     x = x.trim().replace(/^https?:\/\//i, "").replace(/^(www\.)?(t\.me|telegram\.me|telegram\.dog)\//i, "@")
@@ -292,49 +319,131 @@ ${slLine}
     return x ? "@" + x : x;
   }
   const parseChats = s => [...new Set(s.split(/[\n,\s]+/).map(normChat).filter(Boolean))];
-  const getCfg = () => ({ token: localStorage.getItem(KEY_T) || "", chats: parseChats(localStorage.getItem(KEY_C) || "") });
+  const getChats = () => parseChats(localStorage.getItem(KEY_C) || "");
+  const hasEnc = () => !!localStorage.getItem(KEY_ENC);
+  const hasLegacy = () => !!localStorage.getItem(KEY_T);
 
   function showHint(id, msg, cls) { const h = $(id); h.className = "hint" + (cls ? " " + cls : ""); h.textContent = msg; }
 
+  // ---- Crypto: PBKDF2 (PIN) -> AES-GCM ----
+  const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  const unb64 = s => Uint8Array.from(atob(s), ch => ch.charCodeAt(0));
+  async function pinKey(pin, salt) {
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 310000, hash: "SHA-256" },
+      base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  }
+  async function encryptToken(token, pin) {
+    const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await pinKey(pin, salt), new TextEncoder().encode(token));
+    return JSON.stringify({ s: b64(salt), iv: b64(iv), ct: b64(ct) });
+  }
+  async function decryptToken(pin) {   // galat PIN par null
+    try {
+      const e = JSON.parse(localStorage.getItem(KEY_ENC));
+      const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(e.iv) }, await pinKey(pin, unb64(e.s)), unb64(e.ct));
+      return new TextDecoder().decode(pt);
+    } catch { return null; }
+  }
+
+  // Galat PIN par rukawat: 5 baar galat -> 1 min, phir har baar double
+  function lockLeft() {
+    const f = JSON.parse(localStorage.getItem(KEY_FAIL) || '{"n":0,"until":0}');
+    return Math.max(0, f.until - Date.now());
+  }
+  function pinFailed() {
+    const f = JSON.parse(localStorage.getItem(KEY_FAIL) || '{"n":0,"until":0}');
+    f.n++; if (f.n >= 5) f.until = Date.now() + 60000 * 2 ** (f.n - 5);
+    localStorage.setItem(KEY_FAIL, JSON.stringify(f));
+  }
+  const pinOk = () => localStorage.removeItem(KEY_FAIL);
+
   // Button hamesha saare saved channels par bhejta hai
   function updateSendLabel() {
-    const n = getCfg().chats.length;
+    const n = getChats().length;
     $("sendBtn").textContent = n > 1 ? `🚀 Send to ${n === 2 ? "dono" : n} channels` : "🚀 Send to channel";
   }
 
   function loadCfg() {
-    const c = getCfg();
-    $("botToken").value = c.token; $("chatId").value = c.chats.join("\n");
+    const chats = getChats();
+    $("botToken").value = ""; $("pin1").value = ""; $("pin2").value = "";
+    $("botToken").placeholder = hasEnc() ? "🔒 Saved. Badalna ho tabhi naya daalein" : "123456789:ABC...";
+    $("chatId").value = chats.join("\n");
     localStorage.removeItem(KEY_SEL); // purani tick-box choice ab use nahi hoti
     updateSendLabel();
-    if (c.token && c.chats.length) showHint("sendHint", "Post jayegi: " + c.chats.join(", "));
-    else { showHint("sendHint", "Pehle ⚙️ Bot settings mein token aur channel daalein."); $("settings").open = true; }
+    if (hasLegacy() && !hasEnc()) {
+      showHint("sendHint", "🔒 Naya: token par PIN lagayein. ⚙️ Bot settings mein PIN daalkar Save dabayein.", "err");
+      showHint("setHint", "Token pehle se saved hai. Bas PIN (do baar) daalkar Save dabayein.");
+      $("settings").open = true;
+    } else if (hasEnc() && chats.length) showHint("sendHint", "🔒 Post jayegi: " + chats.join(", "));
+    else { showHint("sendHint", "Pehle ⚙️ Bot settings mein token, PIN aur channel daalein."); $("settings").open = true; }
   }
 
   $("saveBtn").addEventListener("click", async () => {
-    const token = $("botToken").value.trim(), chats = parseChats($("chatId").value);
-    if (!/^\d+:[\w-]{20,}$/.test(token)) return showHint("setHint", "Token sahi format mein nahi lag raha.", "err");
+    const newToken = $("botToken").value.trim(), chats = parseChats($("chatId").value);
+    const pin = $("pin1").value.trim(), pin2 = $("pin2").value.trim();
+    if (!/^\d{4,}$/.test(pin)) return showHint("setHint", "PIN kam se kam 4 number ka hona chahiye (6 behtar hai).", "err");
     if (!chats.length) return showHint("setHint", "Kam se kam ek channel daalein.", "err");
     const priv = chats.filter(c => /^(\+|@\+|@joinchat)/i.test(c));
     if (priv.length) return showHint("setHint", "Private invite link (t.me/+...) se bot post nahi kar sakta. Channel ka -100... ID daalein.", "err");
     const bad = chats.filter(c => !/^(@\w{4,}|-?\d+)$/.test(c));
     if (bad.length) return showHint("setHint", "Yeh channel sahi format mein nahi: " + bad.join(", "), "err");
+
+    // Token kahan se: naya daala / purana bina lock wala / pehle se lock wala (PIN se kholo)
+    let token = newToken, newLock = true;
+    if (!token && hasLegacy()) token = localStorage.getItem(KEY_T);
+    else if (!token && hasEnc()) {
+      if (lockLeft()) return showHint("setHint", `Bahut baar galat PIN. ${Math.ceil(lockLeft() / 1000)} sec baad try karein.`, "err");
+      token = await decryptToken(pin); newLock = false;
+      if (!token) { pinFailed(); return showHint("setHint", "PIN galat hai.", "err"); }
+      pinOk();
+    }
+    if (!token) return showHint("setHint", "Bot token daalein.", "err");
+    if (!/^\d+:[\w-]{20,}$/.test(token)) return showHint("setHint", "Token sahi format mein nahi lag raha.", "err");
+    if (newLock && pin !== pin2) return showHint("setHint", "Dono PIN same nahi hain.", "err");
+
     showHint("setHint", "Check kar raha hoon...");
     try {
       const me = await (await fetch(`https://api.telegram.org/bot${token}/getMe`)).json();
       if (!me.ok) return showHint("setHint", "Token galat hai: " + (me.description || ""), "err");
-      localStorage.setItem(KEY_T, token); localStorage.setItem(KEY_C, chats.join("\n"));
-      localStorage.removeItem(KEY_SEL); // naye save par sab channel tick
-      showHint("setHint", `✓ Saved. Bot: @${me.result.username}, ${chats.length} channel`, "ok");
+      if (newLock) localStorage.setItem(KEY_ENC, await encryptToken(token, pin));
+      localStorage.removeItem(KEY_T);   // bina lock wala token mita do
+      localStorage.setItem(KEY_C, chats.join("\n"));
+      pinOk(); unlocked = null;
       loadCfg();
+      showHint("setHint", `✓ Saved 🔒 Bot: @${me.result.username}, ${chats.length} channel`, "ok");
     } catch { showHint("setHint", "Internet ya Telegram se connect nahi ho paya.", "err"); }
   });
 
   $("clearBtn").addEventListener("click", () => {
-    [KEY_T, KEY_C, KEY_SEL].forEach(k => localStorage.removeItem(k));
-    $("botToken").value = ""; $("chatId").value = "";
-    showHint("setHint", "Token aur channels is browser se hata diye.", "ok"); loadCfg();
+    if (!confirm("Token, PIN lock aur channels is browser se hata dein?")) return;
+    [KEY_T, KEY_ENC, KEY_C, KEY_SEL, KEY_FAIL].forEach(k => localStorage.removeItem(k));
+    unlocked = null; loadCfg();
+    showHint("setHint", "Token aur channels is browser se hata diye.", "ok");
   });
+
+  // ---- PIN modal (yahi bhejne se pehle confirm bhi hai) ----
+  function askPin(preview, needPin) {
+    return new Promise(resolve => {
+      const m = $("pinModal"), inp = $("pinInput");
+      $("pinTitle").textContent = needPin ? "🔒 PIN daalkar bhejein" : "Yeh post bhejni hai?";
+      $("pinPreview").textContent = preview;
+      inp.value = ""; inp.style.display = needPin ? "" : "none";
+      showHint("pinHint", "");
+      m.hidden = false; if (needPin) inp.focus();
+      const close = val => { m.hidden = true; $("pinOk").onclick = $("pinCancel").onclick = inp.onkeydown = null; resolve(val); };
+      $("pinOk").onclick = async () => {
+        if (!needPin) return close(unlocked.token);
+        if (lockLeft()) return showHint("pinHint", `Bahut baar galat PIN. ${Math.ceil(lockLeft() / 1000)} sec baad try karein.`, "err");
+        showHint("pinHint", "Check kar raha hoon...");
+        const t = await decryptToken(inp.value.trim());
+        if (!t) { pinFailed(); inp.value = ""; return showHint("pinHint", "❌ PIN galat hai.", "err"); }
+        pinOk(); unlocked = { token: t, until: Date.now() + UNLOCK_MS }; close(t);
+      };
+      $("pinCancel").onclick = () => close(null);
+      inp.onkeydown = e => { if (e.key === "Enter") $("pinOk").click(); };
+    });
+  }
 
   function friendlyError(msg) {
     if (/not enough rights|administrator|member of the channel/i.test(msg)) return "bot Admin nahi hai ya Post permission nahi";
@@ -345,9 +454,11 @@ ${slLine}
   let sending = false;
   $("sendBtn").addEventListener("click", async () => {
     const post = buildPost(); if (!post || sending) return;
-    const { token, chats: targets } = getCfg();
-    if (!token || !targets.length) { $("settings").open = true; return showHint("sendHint", "Pehle ⚙️ Bot settings bharein.", "err"); }
-    if (!confirm(`Yeh post ${targets.join(" aur ")} par bhejni hai?\n\n${post}`)) return;
+    const targets = getChats();
+    if (!hasEnc() || !targets.length) { $("settings").open = true; return showHint("sendHint", "Pehle ⚙️ Bot settings mein token, PIN aur channel save karein.", "err"); }
+    const stillOpen = unlocked && unlocked.until > Date.now();
+    const token = await askPin(`➡️ ${targets.join(", ")}\n\n${post}`, !stillOpen);
+    if (!token) return;
     sending = true; $("sendBtn").disabled = true; showHint("sendHint", "Bhej raha hoon...");
     const done = [], failed = [];
     for (const ch of targets) {
