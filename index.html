@@ -18,10 +18,6 @@
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
   label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
   textarea { font-family: inherit; resize: vertical; }
-  .chans { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-  .chans label { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 14px; color: var(--text);
-                 background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; cursor: pointer; }
-  .chans input { width: auto; margin: 0; accent-color: var(--green); }
   input, select, textarea { width: 100%; padding: 11px 12px; font-size: 16px; color: var(--text);
                   background: var(--bg); border: 1px solid var(--line); border-radius: 10px; outline: none; }
   input:focus, select:focus { border-color: var(--accent); }
@@ -108,7 +104,6 @@
       <button class="btn" id="copyBtn">📋 Copy post</button>
       <a class="btn alt" id="tgBtn" href="#" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">Telegram</a>
     </div>
-    <div class="chans" id="chans"></div>
     <button class="btn send" id="sendBtn">🚀 Send to channel</button>
     <div class="hint" id="sendHint"></div>
   </div>
@@ -294,45 +289,18 @@ ${slLine}
 
   function showHint(id, msg, cls) { const h = $(id); h.className = "hint" + (cls ? " " + cls : ""); h.textContent = msg; }
 
-  // Kaunse channel tick the, yaad rakho (default: sab)
-  function getSelected(chats) {
-    let sel; try { sel = JSON.parse(localStorage.getItem(KEY_SEL)); } catch {}
-    return Array.isArray(sel) ? chats.filter(c => sel.includes(c)) : chats.slice();
-  }
-
-  function renderChans() {
-    const { chats } = getCfg(), sel = getSelected(chats), box = $("chans");
-    box.innerHTML = "";
-    chats.forEach(ch => {
-      const l = document.createElement("label");
-      const cb = document.createElement("input");
-      cb.type = "checkbox"; cb.value = ch; cb.checked = sel.includes(ch);
-      cb.addEventListener("change", () => {
-        localStorage.setItem(KEY_SEL, JSON.stringify([...box.querySelectorAll("input:checked")].map(i => i.value)));
-        updateSendLabel();
-      });
-      l.append(cb, document.createTextNode(ch));
-      box.append(l);
-    });
-    box.style.display = chats.length > 1 ? "flex" : "none";
-    updateSendLabel();
-  }
-
-  const checkedChats = () => {
-    const { chats } = getCfg();
-    return chats.length > 1 ? [...$("chans").querySelectorAll("input:checked")].map(i => i.value) : chats;
-  };
-
+  // Button hamesha saare saved channels par bhejta hai
   function updateSendLabel() {
-    const n = checkedChats().length;
-    $("sendBtn").textContent = n > 1 ? `🚀 Send to ${n} channels` : "🚀 Send to channel";
+    const n = getCfg().chats.length;
+    $("sendBtn").textContent = n > 1 ? `🚀 Send to ${n === 2 ? "dono" : n} channels` : "🚀 Send to channel";
   }
 
   function loadCfg() {
     const c = getCfg();
     $("botToken").value = c.token; $("chatId").value = c.chats.join("\n");
-    renderChans();
-    if (c.token && c.chats.length) showHint("sendHint", c.chats.length > 1 ? "Jin channels par bhejna hai, unpar tick lagayein." : "Channel: " + c.chats[0]);
+    localStorage.removeItem(KEY_SEL); // purani tick-box choice ab use nahi hoti
+    updateSendLabel();
+    if (c.token && c.chats.length) showHint("sendHint", "Post jayegi: " + c.chats.join(", "));
     else { showHint("sendHint", "Pehle ⚙️ Bot settings mein token aur channel daalein."); $("settings").open = true; }
   }
 
@@ -368,9 +336,8 @@ ${slLine}
   let sending = false;
   $("sendBtn").addEventListener("click", async () => {
     const post = buildPost(); if (!post || sending) return;
-    const { token } = getCfg(), targets = checkedChats();
-    if (!token || !getCfg().chats.length) { $("settings").open = true; return showHint("sendHint", "Pehle ⚙️ Bot settings bharein.", "err"); }
-    if (!targets.length) return showHint("sendHint", "Kam se kam ek channel par tick lagayein.", "err");
+    const { token, chats: targets } = getCfg();
+    if (!token || !targets.length) { $("settings").open = true; return showHint("sendHint", "Pehle ⚙️ Bot settings bharein.", "err"); }
     if (!confirm(`Yeh post ${targets.join(" aur ")} par bhejni hai?\n\n${post}`)) return;
     sending = true; $("sendBtn").disabled = true; showHint("sendHint", "Bhej raha hoon...");
     const done = [], failed = [];
