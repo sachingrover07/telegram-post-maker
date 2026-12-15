@@ -1,21 +1,30 @@
 // Apne aap post: GitHub Actions isse time par chalata hai.
-// Kaam: market_poll | promo | day_poll | check (kuch post nahi karta, sirf bot aur channels jaanchta hai)   (node auto/auto-post.mjs <kaam>)
+// Kaam: market_poll | promo | day_poll | check (kuch post nahi karta) | find_me (Start dabane wale ki ID, encrypt karke)   (node auto/auto-post.mjs <kaam>)
 // Token sirf GitHub Secret TELEGRAM_BOT_TOKEN se aata hai, kabhi print nahi hota.
 import { readFileSync } from "node:fs";
+import { publicEncrypt, constants } from "node:crypto";
 
 const job = process.argv[2];
 const cfg = JSON.parse(readFileSync(new URL("./schedule.json", import.meta.url), "utf8"));
 const token = process.env.TELEGRAM_BOT_TOKEN || "";
 const DRY = process.env.DRY_RUN === "1";
+const ADMIN = (process.env.ADMIN_CHAT_ID || "").trim();   // report yahan jayegi (GitHub Secret)
+const JOB_NAME = { market_poll: "📊 Market open poll", promo: "📣 Promo", day_poll: "🌟 Din kaisa raha poll", check: "🔎 Check", find_me: "🔎 ID" };
+const nowIST = () => new Date().toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true });
+const lines = [];   // report ki lines
 
 const todayIST = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
-const stop = msg => { console.log(msg); process.exit(0); };
+const stop = async (msg, tell = false) => {
+  console.log(msg);
+  if (tell) await notify(`⏸ ${JOB_NAME[job]}: ${msg}`);
+  process.exit(0);
+};
 
-if (!["market_poll", "promo", "day_poll", "check"].includes(job)) { console.error("Kaam galat: " + job); process.exit(1); }
+if (!["market_poll", "promo", "day_poll", "check", "find_me"].includes(job)) { console.error("Kaam galat: " + job); process.exit(1); }
 if (!cfg.enabled && job !== "check") stop("schedule.json mein enabled false hai, kuch nahi bheja.");
 if (!token && !DRY) stop("TELEGRAM_BOT_TOKEN secret nahi mila, kuch nahi bheja.");
-if (job === "market_poll" && (cfg.skipDates || []).includes(todayIST())) stop(`Aaj ${todayIST()} market chhutti hai, poll nahi bheja.`);
-if (job === "promo" && (cfg.skipPromoDates || []).includes(todayIST())) stop(`Aaj ${todayIST()} promo band hai (skipPromoDates), kuch nahi bheja.`);
+if (job === "market_poll" && (cfg.skipDates || []).includes(todayIST())) await stop(`Aaj ${todayIST()} market chhutti hai, poll nahi bheja.`, true);
+if (job === "promo" && (cfg.skipPromoDates || []).includes(todayIST())) await stop(`Aaj ${todayIST()} promo band hai, kuch nahi bheja.`, true);
 
 const chans = cfg.channels || {};
 const allChats = [...new Set([...(chans.guruji || []), ...(chans.sp || [])])];
@@ -37,7 +46,19 @@ function html(text) {
 const msg = (chat_id, text, extra = {}) => tg("sendMessage", { chat_id, text: html(text), parse_mode: "HTML", link_preview_options: { is_disabled: true }, ...extra });
 
 let failed = 0;
-const report = (ch, r) => { if (r.ok) console.log(`✓ ${ch}`); else { failed++; console.log(`✗ ${ch}: ${r.description || "Error"}`); } };
+const report = (ch, r) => {
+  const l = r.ok ? `✓ ${ch}` : `✗ ${ch}: ${r.description || "Error"}`;
+  if (!r.ok) failed++;
+  console.log(l); lines.push(l);
+};
+// Aapko private message: kya gaya, kya nahi
+async function notify(text) {
+  if (!ADMIN || DRY) return;
+  try {
+    const r = await tg("sendMessage", { chat_id: ADMIN, text, link_preview_options: { is_disabled: true } });
+    console.log(r.ok ? "Report bhej di" : "Report nahi gayi: " + (r.description || "Error"));
+  } catch { console.log("Report nahi gayi"); }
+}
 
 async function sendPoll(p) {
   for (const ch of allChats) {
@@ -80,8 +101,26 @@ async function check() {
   }
 }
 
+// Bot ko Start dabane walon ki ID: public log mein khuli nahi, sirf encrypt karke (key sirf Claude ke paas)
+async function findMe() {
+  const pub = readFileSync(new URL("./finder.pub", import.meta.url), "utf8");
+  const u = await tg("getUpdates", { allowed_updates: ["message"], limit: 100 });
+  if (!u.ok) { console.log("getUpdates nahi chala: " + (u.description || "Error")); process.exit(1); }
+  const seen = new Map();
+  for (const x of u.result || []) {
+    const m = x.message; if (!m || !m.chat || m.chat.type !== "private") continue;
+    seen.set(m.chat.id, { id: m.chat.id, name: [m.chat.first_name, m.chat.last_name].filter(Boolean).join(" "), user: m.chat.username || "", text: (m.text || "").slice(0, 20), at: m.date });
+  }
+  console.log(`Private chats mile: ${seen.size}`);
+  for (const v of seen.values())
+    console.log("ENC " + publicEncrypt({ key: pub, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: "sha256" }, Buffer.from(JSON.stringify(v))).toString("base64"));
+}
+
+if (job === "find_me") { await findMe(); process.exit(0); }
 if (job === "check") await check();
 else if (job === "market_poll") await sendPoll(cfg.polls.market);
 else if (job === "day_poll") await sendPoll(cfg.polls.day);
 else await sendPromo();
+if (job === "check") await notify(`🔎 Check ${nowIST()}: ${failed ? "❌ kuch gadbad, GitHub log dekho" : "✅ bot aur dono channel theek"}`);
+else await notify(`${failed ? "❌" : "✅"} ${nowIST()} ${JOB_NAME[job]} ${failed ? "mein gadbad" : "chali gayi"}\n${lines.join("\n")}${failed ? "\n\nGitHub Actions mein log dekho." : ""}`);
 if (failed) process.exit(1);
