@@ -206,6 +206,10 @@
       <button data-v="t3">T3 done</button>
       <button data-v="sl">SL hit</button>
       <button data-v="slcost">SL at cost</button>
+      <button data-v="wait">✋ Wait</button>
+      <button data-v="go">🟢 Ab lo</button>
+      <button data-v="cancel">🚫 Cancel</button>
+      <button data-v="exit">🚪 Exit</button>
     </div>
   </div>
 
@@ -240,6 +244,10 @@
     <div style="margin-top:10px"><label for="wEdu">Disclaimer (har post mein)</label><input id="wEdu" class="w" data-k="edu"></div>
     <div style="margin-top:10px"><label for="wNotrec">New call ki aakhri line</label><input id="wNotrec" class="w" data-k="notrec"></div>
     <div style="margin-top:10px"><label for="wDisc">SL hit wali line</label><input id="wDisc" class="w" data-k="disc"></div>
+    <div style="margin-top:10px"><label for="wWait">✋ Wait wali line</label><input id="wWait" class="w" data-k="wait"></div>
+    <div style="margin-top:10px"><label for="wGo">🟢 Ab lo wali line</label><input id="wGo" class="w" data-k="go"></div>
+    <div style="margin-top:10px"><label for="wCancel">🚫 Cancel wali line</label><input id="wCancel" class="w" data-k="cancel"></div>
+    <div style="margin-top:10px"><label for="wExit">🚪 Exit wali line</label><input id="wExit" class="w" data-k="exit"></div>
     <div style="margin-top:10px"><label for="wFooter">Sabse neeche (khaali = kuch nahi)</label>
       <input id="wFooter" class="w" data-k="footer" placeholder="Jaise: 👉 Join: t.me/stockmarketguruji07"></div>
     <div style="margin-top:14px;font-weight:600;font-size:14px">🔗 Har channel ka apna join link</div>
@@ -334,6 +342,10 @@
     edu: "⚠️Educational purpose only.",
     notrec: "Not a buy/sell recommendation",
     disc: "📌 Discipline > Prediction. Next level ka wait.",
+    wait: "⏸️ Wait karo, abhi trade nahi lena. Next update ka intezaar karein.",
+    go: "🟢 Ab entry le sakte hain.",
+    cancel: "🚫 Yeh call cancel. Entry nahi leni, trade avoid karein.",
+    exit: "🚪 Abhi ke price par trade se bahar nikal jaayein.",
     footer: "", bold: true, pin: false
   };
   function getW() { try { return { ...DEF_W, ...JSON.parse(localStorage.getItem(KEY_W) || "{}") }; } catch { return { ...DEF_W }; } }
@@ -447,6 +459,14 @@
       case "slcost":
         return finish([`⚪ ${d.label} | SL HIT AT COST`, "", d.entryLine, "🛑 No loss", `⏰ ${time}`, "",
           wl(W, "disc"), "", wl(W, "edu")], W);
+      case "wait":
+        return finish([`✋ ${d.label} | WAIT`, "", wl(W, "wait"), "", d.entryLine, `⏰ ${time}`, "", wl(W, "edu")], W);
+      case "go":
+        return finish([`🟢 ${d.label} | ENTRY ACTIVE`, "", wl(W, "go"), "", d.entryLine, d.slNew, `⏰ ${time}`, "", wl(W, "edu")], W);
+      case "cancel":
+        return finish([`🚫 ${d.label} | CALL CANCEL`, "", wl(W, "cancel"), `⏰ ${time}`, "", wl(W, "edu")], W);
+      case "exit":
+        return finish([`🚪 ${d.label} | EXIT`, "", wl(W, "exit"), d.entryLine, `⏰ ${time}`, "", wl(W, "edu")], W);
     }
   }
 
@@ -796,16 +816,21 @@
   }
   function findRecord(call) {
     const k = callKey(call);
-    return loadLog().find(r => r.day === todayIST() && callKey(r.call) === k && !r.sl && !r.cost) || null;
+    return loadLog().find(r => r.day === todayIST() && callKey(r.call) === k && !r.sl && !r.cost && !r.cancel && !r.exit) || null;
   }
   function markRecord(id, type, msgs) {
     const log = loadLog(), r = log.find(x => x.id === id); if (!r) return;
     if (type === "sl") r.sl = true; else if (type === "slcost") r.cost = true;
+    else if (type === "wait") r.wait = true; else if (type === "go") r.wait = false;
+    else if (type === "cancel") r.cancel = true; else if (type === "exit") r.exit = true;
     else r.hit = Math.max(r.hit, Number(type[1]));
     r.ups.push({ type, msgs });
     saveLog(log);
   }
   function statusOf(r) {
+    if (r.cancel) return { icon: "🚫", text: "Cancel" };
+    if (r.exit) return { icon: "🚪", text: r.hit ? `T${r.hit} ke baad exit` : "Exit" };
+    if (r.wait && !r.sl && !r.cost && !r.hit) return { icon: "✋", text: "Wait", open: true };
     if (r.call.focus && !r.sl && !r.cost && !r.hit) return { icon: "👀", text: "Focus", open: true };
     if (r.sl) return { icon: "❌", text: "SL hit" };
     if (r.cost) return { icon: "⚪", text: r.hit ? `T${r.hit} ke baad cost par band` : "SL at cost" };
@@ -821,7 +846,7 @@
     const log = loadLog().slice(0, 30);
     if (!log.length) { box.innerHTML = '<div class="rules">Abhi koi call nahi bheji. New call bhejte hi yahan aa jayegi.</div>'; return; }
     for (const r of log) {
-      const d = derive(r.call), st = statusOf(r), closed = r.sl || r.cost || !st.open;
+      const d = derive(r.call), st = statusOf(r), closed = r.sl || r.cost || r.cancel || r.exit || !st.open;
       const it = document.createElement("div"); it.className = "item";
       const top = document.createElement("div"); top.className = "top";
       const name = document.createElement("span");
@@ -839,6 +864,9 @@
       });
       if (d.hasSL !== false && d.hasE !== false) btn("SL ❌", "s", closed, () => sendUpdate(r.id, "sl"));
       if (d.hasE !== false) btn("Cost ⚪", "", closed, () => sendUpdate(r.id, "slcost"));
+      if (!r.hit) btn(r.wait ? "Ab lo 🟢" : "Wait ✋", "", closed, () => sendUpdate(r.id, r.wait ? "go" : "wait"));
+      if (!r.hit) btn("Cancel 🚫", "s", closed, () => sendUpdate(r.id, "cancel"));
+      btn("Exit 🚪", "", closed, () => sendUpdate(r.id, "exit"));
       btn("✏️", "", false, () => editRecord(r.id));
       btn("🗑", "", false, () => deleteRecord(r.id));
       it.append(top, meta, mini); box.append(it);
@@ -913,9 +941,11 @@
   $("summaryBtn").addEventListener("click", () => {
     const recs = loadLog().filter(r => r.day === todayIST()).reverse();
     if (!recs.length) return showHint("logHint", "Aaj koi call nahi bheji, summary nahi ban sakti.", "err");
-    const W = getW(), count = { t: 0, sl: 0, cost: 0, open: 0, focus: 0 };
+    const W = getW(), count = { t: 0, sl: 0, cost: 0, open: 0, focus: 0, cancel: 0, exit: 0 };
     const lines = recs.map(r => {
       const d = derive(r.call);
+      if (r.cancel) { count.cancel++; return `🚫 ${d.label}: cancel (trade nahi hua)`; }
+      if (r.exit && !r.hit) { count.exit++; return `🚪 ${d.label}: exit`; }
       if (r.sl) { count.sl++; return `❌ ${d.label}: SL hit`; }
       if (r.hit) {
         if (r.cost) { count.t++; return `✅ ${d.label}: T${r.hit} (+${fmt(Math.round(Math.abs(d.targets[r.hit - 1] - r.call.entry) * 100) / 100)} pts), baaki cost par`; }
@@ -929,7 +959,7 @@
       count.open++; return `⏳ ${d.label}: open`;
     });
     const date = new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
-    const tally = [`✅ Target: ${count.t}`, `❌ SL: ${count.sl}`, count.cost ? `⚪ Cost: ${count.cost}` : null, count.open ? `⏳ Open: ${count.open}` : null, count.focus ? `👀 Focus: ${count.focus}` : null].filter(Boolean).join(" | ");
+    const tally = [`✅ Target: ${count.t}`, `❌ SL: ${count.sl}`, count.cost ? `⚪ Cost: ${count.cost}` : null, count.open ? `⏳ Open: ${count.open}` : null, count.focus ? `👀 Focus: ${count.focus}` : null, count.exit ? `🚪 Exit: ${count.exit}` : null, count.cancel ? `🚫 Cancel: ${count.cancel}` : null].filter(Boolean).join(" | ");
     $("out").value = finish([`📊 AAJ KA SUMMARY | ${date}`, `⏰ ${nowIST()}`, "", ...lines, "", tally, "", wl(W, "edu")], W);
     summaryMode = true; dirty = false; updateButtons();
     showHint("logHint", "Summary preview mein aa gayi. Chahein toh badlo, phir Send dabao.");
