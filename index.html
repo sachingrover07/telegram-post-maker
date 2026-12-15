@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telegram Post Maker | Stock Market Guru</title>
+<style>
+  :root {
+    --bg: #0f1720; --card: #17212b; --line: #26323f; --text: #e8eef4; --muted: #8b9bab;
+    --accent: #2ea6ff; --green: #2fbf71; --red: #e5534b; --grey: #6c7a89;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--text); }
+  main { max-width: 560px; margin: 0 auto; padding: 16px 14px 40px; }
+  h1 { font-size: 20px; margin: 4px 0 2px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  input, select { width: 100%; padding: 11px 12px; font-size: 16px; color: var(--text);
+                  background: var(--bg); border: 1px solid var(--line); border-radius: 10px; outline: none; }
+  input:focus, select:focus { border-color: var(--accent); }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+  .seg button { flex: 1 1 auto; padding: 9px 10px; font-size: 14px; border-radius: 10px; cursor: pointer;
+                background: var(--bg); color: var(--text); border: 1px solid var(--line); }
+  .seg button.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .seg.type button.on[data-v="sl"] { background: var(--red); border-color: var(--red); }
+  .seg.type button.on[data-v="slcost"] { background: var(--grey); border-color: var(--grey); }
+  .seg.type button.on[data-v^="t"] { background: var(--green); border-color: var(--green); }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; min-height: 16px; }
+  .err { color: var(--red); }
+  pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: 15px;
+        line-height: 1.45; background: #0b1218; border-radius: 10px; padding: 14px; border: 1px solid var(--line); }
+  .actions { display: flex; gap: 8px; margin-top: 10px; }
+  .btn { flex: 1; padding: 13px; font-size: 16px; font-weight: 600; border: 0; border-radius: 12px; cursor: pointer;
+         background: var(--accent); color: #fff; }
+  .btn.alt { background: transparent; border: 1px solid var(--line); color: var(--text); flex: 0 0 auto; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .rules { font-size: 12px; color: var(--muted); line-height: 1.6; }
+  .toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--green); color: #fff;
+           padding: 10px 18px; border-radius: 20px; font-weight: 600; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<main>
+  <h1>📢 Telegram Post Maker</h1>
+  <div class="sub">Option STUDY post aur update post, ek click mein copy.</div>
+
+  <div class="card">
+    <label for="quick">Jaldi likho (jaise: Nifty 25800 CE 120 ya 84800 pe 340)</label>
+    <input id="quick" placeholder="Nifty 25800 CE 120" autocomplete="off">
+    <div class="hint" id="quickHint"></div>
+
+    <div class="row">
+      <div>
+        <label>Index</label>
+        <div class="seg" id="index">
+          <button data-v="NIFTY" class="on">NIFTY</button>
+          <button data-v="SENSEX">SENSEX</button>
+        </div>
+      </div>
+      <div>
+        <label>Option</label>
+        <div class="seg" id="opt">
+          <button data-v="CE" class="on">CE</button>
+          <button data-v="PE">PE</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div><label for="strike">Strike</label><input id="strike" inputmode="numeric" placeholder="25800"></div>
+      <div><label for="entry">Entry ₹</label><input id="entry" inputmode="decimal" placeholder="120"></div>
+    </div>
+
+    <div class="row">
+      <div><label for="time">Time (IST)</label><input id="time" placeholder="10:15 AM"></div>
+      <div style="display:flex;align-items:flex-end"><button class="btn alt" id="nowBtn" style="width:100%">⏰ Abhi ka time</button></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <label>Post type</label>
+    <div class="seg type" id="type">
+      <button data-v="new" class="on">New call</button>
+      <button data-v="t1">T1 done</button>
+      <button data-v="t2">T2 done</button>
+      <button data-v="t3">T3 done</button>
+      <button data-v="sl">SL hit</button>
+      <button data-v="slcost">SL at cost</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <label>Preview</label>
+    <pre id="out"></pre>
+    <div class="actions">
+      <button class="btn" id="copyBtn">📋 Copy post</button>
+      <a class="btn alt" id="tgBtn" href="#" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">Telegram</a>
+    </div>
+  </div>
+
+  <div class="rules">
+    Rules: Target T1/T2/T3 = Entry +30 / +60 / +90. Risk: NIFTY = Entry −30, SENSEX = Entry −50.<br>
+    Strike ~2xxxx = NIFTY, ~8xxxx = SENSEX (apne aap chun leta hai).
+  </div>
+</main>
+<div class="toast" id="toast">Copied ✓</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const state = { index: "NIFTY", opt: "CE", type: "new" };
+
+  function nowIST() {
+    return new Date().toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true });
+  }
+
+  function setSeg(groupId, value) {
+    state[groupId] = value;
+    $(groupId).querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === value));
+  }
+  ["index", "opt", "type"].forEach(g => {
+    $(g).addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b) return;
+      setSeg(g, b.dataset.v); render();
+    });
+  });
+
+  // Strike se index pehchano
+  function indexFromStrike(s) {
+    if (s >= 10000 && s < 40000) return "NIFTY";
+    if (s >= 60000 && s < 120000) return "SENSEX";
+    return null;
+  }
+
+  $("strike").addEventListener("input", () => {
+    const idx = indexFromStrike(Number($("strike").value));
+    if (idx) setSeg("index", idx);
+    render();
+  });
+  ["entry", "time"].forEach(id => $(id).addEventListener("input", render));
+  $("nowBtn").addEventListener("click", () => { $("time").value = nowIST(); render(); });
+
+  // "Nifty 25800 CE 120", "sensex 84800 pe 340", "25800ce above 150"
+  $("quick").addEventListener("input", () => {
+    const t = $("quick").value.trim().toLowerCase();
+    const hint = $("quickHint");
+    if (!t) { hint.textContent = ""; return; }
+    let idx = /sensex|sx\b/.test(t) ? "SENSEX" : /nifty|nf\b/.test(t) ? "NIFTY" : null;
+    const opt = /\bpe\b|\dpe\b|put/.test(t) ? "PE" : /\bce\b|\dce\b|call/.test(t) ? "CE" : null;
+    const nums = (t.match(/\d+(\.\d+)?/g) || []).map(Number);
+    const strike = nums.find(n => n >= 10000);
+    const entry = nums.find(n => n < 10000);
+    if (strike) { $("strike").value = strike; idx = idx || indexFromStrike(strike); }
+    if (entry !== undefined) $("entry").value = entry;
+    if (idx) setSeg("index", idx);
+    if (opt) setSeg("opt", opt);
+    const missing = [];
+    if (!strike) missing.push("strike"); if (!opt) missing.push("CE/PE"); if (entry === undefined) missing.push("entry");
+    if (!idx) missing.push("index");
+    hint.className = "hint" + (missing.length ? " err" : "");
+    hint.textContent = missing.length ? "Missing: " + missing.join(", ") : "✓ Samajh gaya";
+    render();
+  });
+
+  const fmt = n => Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, "");
+
+  function buildPost() {
+    const strike = $("strike").value.trim();
+    const entry = parseFloat($("entry").value);
+    const time = $("time").value.trim() || nowIST();
+    if (!strike || isNaN(entry)) return null;
+
+    const isNifty = state.index === "NIFTY";
+    const title = isNifty ? `📊 NIFTY ${strike} ${state.opt}` : `📈SENSEX ${strike} ${state.opt}`;
+    const name = `${state.index} ${strike} ${state.opt}`;
+    const t1 = entry + 30, t2 = entry + 60, t3 = entry + 90;
+    const risk = entry - (isNifty ? 30 : 50);
+    const E = fmt(entry);
+
+    switch (state.type) {
+      case "new":
+        return `${title} | STUDY
+⏰ ${time}
+
+🔹 Entry: ₹${E}
+
+🎯T1 ₹${fmt(t1)}
+🎯T2 ₹${fmt(t2)}
+🎯T3 ₹${fmt(t3)}
+
+🛑 Risk: ₹${fmt(risk)} wait for level
+🔄 T1 ke baad SL cost (₹${E}) par
+
+📌 Avoid chasing momentum.
+⚠️Educational purpose only.
+Not a buy/sell recommendation
+
+📢 Stock Market Guru`;
+
+      case "t1": case "t2": case "t3": {
+        const n = Number(state.type[1]);
+        const tgt = [t1, t2, t3][n - 1];
+        const head = n === 3 ? "ALL TARGETS DONE" : `T${n} DONE`;
+        const slLine = n === 1 ? `\n🔄 SL ab cost (₹${E}) par\n` : "";
+        return `✅ ${name} | ${head}
+
+🔹 Entry: ₹${E}
+🎯 T${n} ₹${fmt(tgt)} achieved (+${n * 30} pts)
+⏰ ${time}
+${slLine}
+⚠️Educational purpose only.
+📢 Stock Market Guru`;
+      }
+
+      case "sl":
+        return `❌ ${name} | SL HIT
+
+🔹 Entry: ₹${E}
+🛑 Risk ₹${fmt(risk)} hit
+⏰ ${time}
+
+📌 Discipline > Prediction. Next level ka wait.
+
+⚠️Educational purpose only.
+📢 Stock Market Guru`;
+
+      case "slcost":
+        return `⚪ ${name} | SL HIT AT COST
+
+🔹 Entry: ₹${E}
+🛑 No loss
+⏰ ${time}
+
+📌 Discipline > Prediction. Next level ka wait.
+
+⚠️Educational purpose only.
+📢 Stock Market Guru`;
+    }
+  }
+
+  function render() {
+    const post = buildPost();
+    $("out").textContent = post || "Strike aur Entry daalo, post yahan dikhegi.";
+    $("copyBtn").disabled = !post;
+    $("tgBtn").href = post ? "https://t.me/share/url?url=" + encodeURIComponent(post) : "https://t.me/";
+  }
+
+  $("copyBtn").addEventListener("click", async () => {
+    const post = buildPost(); if (!post) return;
+    try { await navigator.clipboard.writeText(post); }
+    catch {
+      const ta = document.createElement("textarea"); ta.value = post; document.body.appendChild(ta);
+      ta.select(); document.execCommand("copy"); ta.remove();
+    }
+    const t = $("toast"); t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 1200);
+  });
+
+  $("time").value = nowIST();
+  render();
+</script>
+</body>
+</html>
