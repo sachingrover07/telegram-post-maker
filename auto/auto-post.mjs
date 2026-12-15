@@ -1,5 +1,5 @@
 // Apne aap post: GitHub Actions isse time par chalata hai.
-// Kaam: market_poll | promo | day_poll   (node auto/auto-post.mjs <kaam>)
+// Kaam: market_poll | promo | day_poll | check (kuch post nahi karta, sirf bot aur channels jaanchta hai)   (node auto/auto-post.mjs <kaam>)
 // Token sirf GitHub Secret TELEGRAM_BOT_TOKEN se aata hai, kabhi print nahi hota.
 import { readFileSync } from "node:fs";
 
@@ -11,8 +11,8 @@ const DRY = process.env.DRY_RUN === "1";
 const todayIST = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 const stop = msg => { console.log(msg); process.exit(0); };
 
-if (!["market_poll", "promo", "day_poll"].includes(job)) { console.error("Kaam galat: " + job); process.exit(1); }
-if (!cfg.enabled) stop("schedule.json mein enabled false hai, kuch nahi bheja.");
+if (!["market_poll", "promo", "day_poll", "check"].includes(job)) { console.error("Kaam galat: " + job); process.exit(1); }
+if (!cfg.enabled && job !== "check") stop("schedule.json mein enabled false hai, kuch nahi bheja.");
 if (!token && !DRY) stop("TELEGRAM_BOT_TOKEN secret nahi mila, kuch nahi bheja.");
 if (job === "market_poll" && (cfg.skipDates || []).includes(todayIST())) stop(`Aaj ${todayIST()} market chhutti hai, poll nahi bheja.`);
 
@@ -64,7 +64,23 @@ async function sendPromo() {
   }
 }
 
-if (job === "market_poll") await sendPoll(cfg.polls.market);
+async function check() {
+  const me = await tg("getMe", {});
+  if (!me.ok) { console.log("✗ Token galat hai: " + (me.description || "Error")); process.exit(1); }
+  console.log(`✓ Token sahi: @${me.result.username}`);
+  for (const ch of allChats) {
+    const m = await tg("getChatMember", { chat_id: ch, user_id: me.result.id });
+    if (!m.ok) { failed++; console.log(`✗ ${ch}: ${m.description || "Error"}`); continue; }
+    const r = m.result, admin = r.status === "administrator" || r.status === "creator";
+    if (!admin) { failed++; console.log(`✗ ${ch}: bot Admin nahi hai (${r.status})`); continue; }
+    const post = r.status === "creator" || r.can_post_messages !== false;
+    if (!post) failed++;
+    console.log(`${post ? "✓" : "✗"} ${ch}: Admin, post kar sakta hai: ${post ? "haan" : "NAHI"}, pin/edit: ${r.can_edit_messages ? "haan" : "nahi"}`);
+  }
+}
+
+if (job === "check") await check();
+else if (job === "market_poll") await sendPoll(cfg.polls.market);
 else if (job === "day_poll") await sendPoll(cfg.polls.day);
 else await sendPromo();
 if (failed) process.exit(1);

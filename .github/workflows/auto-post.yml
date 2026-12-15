@@ -12,7 +12,7 @@ on:
         description: "Kya bhejna hai"
         required: true
         type: choice
-        options: [market_poll, promo, day_poll]
+        options: [check, market_poll, promo, day_poll]
 
 permissions:
   contents: read
