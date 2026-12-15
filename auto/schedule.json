@@ -7,6 +7,13 @@
   },
   "skipDates": [],
   "skipPromoDates": ["2026-12-15"],
+  "holidays": [
+    { "date": "2026-12-25", "name": "Christmas" }
+  ],
+  "holidayNotice": {
+    "guruji": "📢 MARKET HOLIDAY\n\n🗓 {day} ({date}) {name} ke avsar par share market band rahega.\nNSE aur BSE dono mein trading nahi hogi. 🏖\n\nAaram karo, charts padho, seekhte raho 📚\nAgle trading din naye levels ke saath milenge! 🙏",
+    "sp": "📢 MARKET HOLIDAY\n\n🗓 {day} ({date}) {name} karke share market band rahegi.\nNSE te BSE dohan vich trading nahi hovegi. 🏖\n\nAaram karo, charts padho, sikhde raho 📚\nAgle trading din nave levels naal milange! 🙏"
+  },
   "promo": {
     "guruji": {
       "insta": "https://www.instagram.com/stockmarketguruji/",

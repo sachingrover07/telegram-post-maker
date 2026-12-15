@@ -1,5 +1,5 @@
 // Apne aap post: GitHub Actions isse time par chalata hai.
-// Kaam: market_poll | promo | day_poll | check (kuch post nahi karta) | find_me (Start dabane wale ki ID, encrypt karke)   (node auto/auto-post.mjs <kaam>)
+// Kaam: market_poll | promo | day_poll | holiday_notice | check (kuch post nahi karta) | find_me (Start dabane wale ki ID, encrypt karke)   (node auto/auto-post.mjs <kaam>)
 // Token sirf GitHub Secret TELEGRAM_BOT_TOKEN se aata hai, kabhi print nahi hota.
 import { readFileSync } from "node:fs";
 import { publicEncrypt, constants } from "node:crypto";
@@ -9,21 +9,20 @@ const cfg = JSON.parse(readFileSync(new URL("./schedule.json", import.meta.url),
 const token = process.env.TELEGRAM_BOT_TOKEN || "";
 const DRY = process.env.DRY_RUN === "1";
 const ADMIN = (process.env.ADMIN_CHAT_ID || "").trim();   // report yahan jayegi (GitHub Secret)
-const JOB_NAME = { market_poll: "📊 Market open poll", promo: "📣 Promo", day_poll: "🌟 Din kaisa raha poll", check: "🔎 Check", find_me: "🔎 ID" };
+const JOB_NAME = { holiday_notice: "🏖 Holiday notice", market_poll: "📊 Market open poll", promo: "📣 Promo", day_poll: "🌟 Din kaisa raha poll", check: "🔎 Check", find_me: "🔎 ID" };
 const nowIST = () => new Date().toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true });
 const lines = [];   // report ki lines
 
-const todayIST = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+const todayIST = () => process.env.FAKE_TODAY || new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 const stop = async (msg, tell = false) => {
   console.log(msg);
   if (tell) await notify(`⏸ ${JOB_NAME[job]}: ${msg}`);
   process.exit(0);
 };
 
-if (!["market_poll", "promo", "day_poll", "check", "find_me"].includes(job)) { console.error("Kaam galat: " + job); process.exit(1); }
+if (!["market_poll", "promo", "day_poll", "holiday_notice", "check", "find_me"].includes(job)) { console.error("Kaam galat: " + job); process.exit(1); }
 if (!cfg.enabled && job !== "check") stop("schedule.json mein enabled false hai, kuch nahi bheja.");
 if (!token && !DRY) stop("TELEGRAM_BOT_TOKEN secret nahi mila, kuch nahi bheja.");
-if (job === "market_poll" && (cfg.skipDates || []).includes(todayIST())) await stop(`Aaj ${todayIST()} market chhutti hai, poll nahi bheja.`, true);
 if (job === "promo" && (cfg.skipPromoDates || []).includes(todayIST())) await stop(`Aaj ${todayIST()} promo band hai, kuch nahi bheja.`, true);
 
 const chans = cfg.channels || {};
@@ -37,6 +36,37 @@ async function tg(method, body) {
   });
   return r.json();
 }
+// ================= Market holidays =================
+// NSE ki website se roz taazi list; na mile toh schedule.json ki "holidays" + "skipDates"
+const MON = { Jan: "01", Feb: "02", Mar: "03", Apr: "04", May: "05", Jun: "06", Jul: "07", Aug: "08", Sep: "09", Oct: "10", Nov: "11", Dec: "12" };
+async function nseHolidays() {
+  const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36";
+  const page = "https://www.nseindia.com/resources/exchange-communication-holidays";
+  const home = await fetch(page, { headers: { "User-Agent": UA, Accept: "text/html", "Accept-Language": "en-US,en;q=0.9" }, signal: AbortSignal.timeout(15000) });
+  const cookie = (home.headers.getSetCookie ? home.headers.getSetCookie() : []).map(c => c.split(";")[0]).join("; ");
+  const r = await fetch("https://www.nseindia.com/api/holiday-master?type=trading", {
+    headers: { "User-Agent": UA, Accept: "application/json", "Accept-Language": "en-US,en;q=0.9", Referer: page, cookie }, signal: AbortSignal.timeout(15000) });
+  const j = await r.json();
+  return (j.CM || []).map(h => { const [d, m, y] = h.tradingDate.split("-"); return { date: `${y}-${MON[m]}-${d}`, name: h.description.replace(/\*/g, "").trim() }; });
+}
+async function loadHolidays() {
+  const map = new Map();
+  for (const d of cfg.skipDates || []) map.set(d, "Market holiday");
+  for (const h of cfg.holidays || []) map.set(h.date, h.name);
+  let source = "schedule.json";
+  if (!DRY) try {
+    const n = await nseHolidays();
+    if (n.length) { for (const h of n) map.set(h.date, h.name); source = `NSE website (${n.length})`; }
+  } catch (e) { console.log("NSE list nahi mili: " + (e.message || e)); }
+  console.log(`Holiday list: ${source}`);
+  return { map, source };
+}
+const addDays = (ds, n) => new Date(Date.parse(ds + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+const weekday = ds => new Date(ds + "T12:00:00Z").getUTCDay();
+const VAAR = ["Ravivaar", "Somvaar", "Mangalvaar", "Budhvaar", "Guruvaar", "Shukravaar", "Shanivaar"];
+const shortDate = ds => new Date(ds + "T12:00:00Z").toLocaleDateString("en-IN", { timeZone: "UTC", day: "numeric", month: "short" });
+const yearWarn = H => [...H.map.keys()].some(d => d.startsWith(todayIST().slice(0, 4))) ? null : `⚠️ ${todayIST().slice(0, 4)} ki NSE holiday list abhi nahi mili`;
+
 const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 // Pehli line bold, jaise page par
 function html(text) {
@@ -123,11 +153,42 @@ async function findMe() {
     console.log("ENC " + publicEncrypt({ key: pub, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: "sha256" }, Buffer.from(JSON.stringify(v))).toString("base64"));
 }
 
+async function holidayNotice(H) {
+  // Agla hafte ka din (Shanivaar/Ravivaar chhod kar)
+  let next = addDays(todayIST(), 1);
+  while ([0, 6].includes(weekday(next))) next = addDays(next, 1);
+  const name = H.map.get(next);
+  if (!name) { console.log(`Agla trading din ${next}: chhutti nahi, kuch nahi bheja.`); return false; }
+  const day = next === addDays(todayIST(), 1) ? "Kal" : VAAR[weekday(next)];
+  for (const brand of ["guruji", "sp"]) {
+    const t = (cfg.holidayNotice || {})[brand], chats = chans[brand] || [];
+    if (!t || !chats.length) continue;
+    const text = t.replace(/\{day\}/g, day).replace(/\{date\}/g, shortDate(next)).replace(/\{name\}/g, name);
+    for (const ch of chats) report(ch, await msg(ch, text));
+  }
+  lines.unshift(`${day} (${shortDate(next)}): ${name}`);
+  return true;
+}
+
 if (job === "find_me") { await findMe(); process.exit(0); }
-if (job === "check") await check();
+let H = null;
+if (["market_poll", "holiday_notice", "check"].includes(job)) {
+  H = await loadHolidays();
+  const w = yearWarn(H); if (w) lines.push(w);
+}
+if (job === "market_poll" && H.map.has(todayIST())) await stop(`Aaj ${todayIST()} market chhutti hai (${H.map.get(todayIST())}), poll nahi bheja.`, true);
+if (job === "holiday_notice") {
+  const sent = await holidayNotice(H);
+  if (!sent) { if (lines.length) await notify(`🏖 Holiday check: ${lines.join(" | ")}`); process.exit(0); }
+}
+if (job === "check") {
+  await check();
+  const up = [...H.map.entries()].filter(([d]) => d >= todayIST()).sort()[0];
+  console.log(`Agli chhutti: ${up ? up[0] + " " + up[1] : "koi nahi mili"}`);
+}
 else if (job === "market_poll") await sendPoll(cfg.polls.market);
 else if (job === "day_poll") await sendPoll(cfg.polls.day);
-else await sendPromo();
-if (job === "check") await notify(`🔎 Check ${nowIST()}: ${failed ? "❌ kuch gadbad, GitHub log dekho" : "✅ bot aur dono channel theek"}`);
+else if (job === "promo") await sendPromo();
+if (job === "check") await notify(`🔎 Check ${nowIST()}: ${failed ? "❌ kuch gadbad, GitHub log dekho" : "✅ bot aur dono channel theek"}\n🏖 Holiday list: ${H.source}${lines.length ? "\n" + lines.join("\n") : ""}`);
 else await notify(`${failed ? "❌" : "✅"} ${nowIST()} ${JOB_NAME[job]} ${failed ? "mein gadbad" : "chali gayi"}\n${lines.join("\n")}${failed ? "\n\nGitHub Actions mein log dekho." : ""}`);
 if (failed) process.exit(1);
