@@ -6,6 +6,7 @@
     "sp": ["@sptraderpunjabi"]
   },
   "skipDates": [],
+  "skipPromoDates": ["2026-12-15"],
   "promo": {
     "guruji": {
       "insta": "https://www.instagram.com/stockmarketguruji/",

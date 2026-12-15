@@ -15,6 +15,7 @@ if (!["market_poll", "promo", "day_poll", "check"].includes(job)) { console.erro
 if (!cfg.enabled && job !== "check") stop("schedule.json mein enabled false hai, kuch nahi bheja.");
 if (!token && !DRY) stop("TELEGRAM_BOT_TOKEN secret nahi mila, kuch nahi bheja.");
 if (job === "market_poll" && (cfg.skipDates || []).includes(todayIST())) stop(`Aaj ${todayIST()} market chhutti hai, poll nahi bheja.`);
+if (job === "promo" && (cfg.skipPromoDates || []).includes(todayIST())) stop(`Aaj ${todayIST()} promo band hai (skipPromoDates), kuch nahi bheja.`);
 
 const chans = cfg.channels || {};
 const allChats = [...new Set([...(chans.guruji || []), ...(chans.sp || [])])];
