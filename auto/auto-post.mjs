@@ -111,7 +111,14 @@ async function findMe() {
     const m = x.message; if (!m || !m.chat || m.chat.type !== "private") continue;
     seen.set(m.chat.id, { id: m.chat.id, name: [m.chat.first_name, m.chat.last_name].filter(Boolean).join(" "), user: m.chat.username || "", text: (m.text || "").slice(0, 20), at: m.date });
   }
-  console.log(`Private chats mile: ${seen.size}`);
+  // Channel ke owner / admin (bot ke alawa) bhi
+  for (const ch of allChats) {
+    const r = await tg("getChatAdministrators", { chat_id: ch });
+    if (!r.ok) { console.log(`${ch}: admins nahi mile (${r.description || "Error"})`); continue; }
+    for (const a of r.result) if (!a.user.is_bot && !seen.has(a.user.id))
+      seen.set(a.user.id, { id: a.user.id, name: [a.user.first_name, a.user.last_name].filter(Boolean).join(" "), user: a.user.username || "", text: `${a.status} of ${ch}`, at: 0 });
+  }
+  console.log(`Log mile: ${seen.size}`);
   for (const v of seen.values())
     console.log("ENC " + publicEncrypt({ key: pub, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: "sha256" }, Buffer.from(JSON.stringify(v))).toString("base64"));
 }
