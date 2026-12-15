@@ -149,6 +149,9 @@
       <div><label for="sT2">T2 ₹</label><input id="sT2" class="go" inputmode="decimal" placeholder="khaali chalega"></div>
       <div><label for="sT3">T3 ₹</label><input id="sT3" class="go" inputmode="decimal" placeholder="khaali chalega"></div>
     </div>
+    <div style="margin-top:10px"><label for="sWhen">Kab lena hai (optional)</label>
+      <input id="sWhen" class="go" autocomplete="off" placeholder="Jaise: 3:15 PM"></div>
+    <div class="rules" style="margin-top:6px">T1 khaali chhodo toh 👀 FOCUS post banegi (Entry/SL bhi khaali chal jayenge).</div>
     <div class="hint" id="stockHint"></div>
   </div>
 
@@ -354,12 +357,16 @@
         slNew: `🛑 Risk: ₹${fmt(sl)} wait for level`, slHit: `🛑 Risk ₹${fmt(sl)} hit`
       };
     }
-    const isOpt = c.seg !== "EQ", up = isOpt || c.side === "BUY", E = fmt(c.entry);
+    const isOpt = c.seg !== "EQ", up = isOpt || c.side === "BUY";
+    const hasE = c.entry !== null && c.entry !== undefined, hasSL = c.sl !== null && c.sl !== undefined;
+    const E = hasE ? fmt(c.entry) : null;
     const label = isOpt ? `${c.name} ${c.strike} ${c.seg}` : c.name;
     return {
-      label, newHead: `💹 ${label} | ${c.term} | STUDY`, E, targets: c.targets, sl: c.sl,
-      entryLine: isOpt ? `🔹 Entry: ₹${E}` : (up ? `🔹 Buy above: ₹${E}` : `🔹 Sell below: ₹${E}`),
-      slNew: `🛑 SL: ₹${fmt(c.sl)}`, slHit: `🛑 SL ₹${fmt(c.sl)} hit`
+      label, newHead: `💹 ${label} | ${c.term} | STUDY`, E, targets: c.targets, sl: c.sl, hasE, hasSL, up,
+      entryLine: !hasE ? `🔹 Wherever price will be trading, will ${up ? "buy" : "sell"} at that price`
+               : isOpt ? `🔹 Entry: ₹${E}` : (up ? `🔹 Buy above: ₹${E}` : `🔹 Sell below: ₹${E}`),
+      slNew: hasSL ? `🛑 SL: ₹${fmt(c.sl)}` : null, slHit: hasSL ? `🛑 SL ₹${fmt(c.sl)} hit` : null,
+      whenLine: c.when ? `🕒 After ${c.when}, not right now` : null
     };
   }
 
@@ -380,9 +387,17 @@
   function buildFromCall(c, type, time) {
     const W = getW(), d = derive(c);
     const pts = v => fmt(Math.round(Math.abs(v - c.entry) * 100) / 100);
+    if (c.focus && type === "new")
+      return finish([`👀 FOCUS ON ${d.label} | ${c.term}`, `⏰ ${time}`, "",
+        d.whenLine, d.entryLine, d.slNew, "",
+        wl(W, "edu"), wl(W, "notrec")], W);
+    if (c.kind === "stock" && type !== "new") {
+      if ((type === "sl" || type === "slcost") && !d.hasE) return { err: "Is call mein Entry nahi thi." };
+      if (type === "sl" && !d.hasSL) return { err: "Is call mein SL nahi tha." };
+    }
     switch (type) {
       case "new":
-        return finish([d.newHead, `⏰ ${time}`, "", d.entryLine, "",
+        return finish([d.newHead, `⏰ ${time}`, d.whenLine ? "" : null, d.whenLine, "", d.entryLine, "",
           ...d.targets.map((v, i) => `🎯T${i + 1} ₹${fmt(v)}`), "",
           d.slNew, `🔄 T1 ke baad SL cost (₹${d.E}) par`, "",
           wl(W, "chase"), wl(W, "edu"), wl(W, "notrec")], W);
@@ -415,16 +430,19 @@
     const name = $("sName").value.trim().toUpperCase(), seg = state.sSeg, isOpt = seg !== "EQ";
     const strike = $("sStrike").value.trim();
     const entry = num("sEntry"), sl = num("sSL"), tg = [num("sT1"), num("sT2"), num("sT3")];
+    const when = $("sWhen").value.trim();
+    const focus = tg[0] === null && tg[1] === null && tg[2] === null;   // T1 khaali = FOCUS post
     const miss = [];
     if (!name) miss.push("stock naam"); if (isOpt && !strike) miss.push("strike");
-    if (entry === null) miss.push("entry"); if (sl === null) miss.push("SL"); if (tg[0] === null) miss.push("T1");
+    if (!focus) { if (entry === null) miss.push("entry"); if (sl === null) miss.push("SL"); if (tg[0] === null) miss.push("T1"); }
     if (miss.length) return { err: "Bharo: " + miss.join(", ") };
     if ([entry, sl, ...tg].some(v => v !== null && (isNaN(v) || v <= 0))) return { err: "Sirf number daalein." };
     if (tg[1] === null && tg[2] !== null) return { err: "T3 se pehle T2 bharo." };
-    const up = isOpt || state.sSide === "BUY", targets = tg.filter(v => v !== null), chain = [sl, entry, ...targets];
+    const up = isOpt || state.sSide === "BUY", targets = tg.filter(v => v !== null);
+    const chain = [sl, entry, ...targets].filter(v => v !== null);
     if (!chain.every((v, i) => i === 0 || (up ? v > chain[i - 1] : v < chain[i - 1])))
       return { err: up ? "Check karo: SL < Entry < T1 < T2 < T3 hona chahiye." : "Sell mein: SL > Entry > T1 > T2 > T3 hona chahiye." };
-    return { call: { kind: "stock", name, seg, side: isOpt ? "BUY" : state.sSide, term: state.sTerm, strike, entry, sl, targets } };
+    return { call: { kind: "stock", name, seg, side: isOpt ? "BUY" : state.sSide, term: state.sTerm, strike, entry, sl, targets, when, focus } };
   }
 
   let formErr = "";
@@ -488,7 +506,7 @@
     if (state.mode === "option") renderChain(true);
     (state.mode === "stock" ? $("sName") : $("quick")).focus();
   });
-  ["sName", "sStrike", "sEntry", "sSL", "sT1", "sT2", "sT3", "entry", "time"].forEach(id => $(id).addEventListener("input", render));
+  ["sName", "sStrike", "sEntry", "sSL", "sT1", "sT2", "sT3", "sWhen", "entry", "time"].forEach(id => $(id).addEventListener("input", render));
   $("nowBtn").addEventListener("click", () => { $("time").value = nowIST(); render(); });
 
   // Enter dabane par post bhejo (sirf post wale khano mein)
@@ -756,6 +774,7 @@
     saveLog(log);
   }
   function statusOf(r) {
+    if (r.call.focus && !r.sl && !r.cost && !r.hit) return { icon: "👀", text: "Focus", open: true };
     if (r.sl) return { icon: "❌", text: "SL hit" };
     if (r.cost) return { icon: "⚪", text: r.hit ? `T${r.hit} ke baad cost par band` : "SL at cost" };
     if (r.hit) {
@@ -779,15 +798,15 @@
       top.append(name, s);
       const meta = document.createElement("div"); meta.className = "meta";
       const when = new Date(r.at).toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" });
-      meta.textContent = `Entry ₹${d.E} · ${r.day === todayIST() ? "Aaj" : r.day} ${when} · ${Object.keys(r.msgs).length} channel`;
+      meta.textContent = `${d.E !== null ? "Entry ₹" + d.E : "Entry: market price"} ·${r.day === todayIST() ? "Aaj" : r.day} ${when} · ${Object.keys(r.msgs).length} channel`;
       const mini = document.createElement("div"); mini.className = "mini";
       const btn = (txt, cls, dis, fn) => { const b = document.createElement("button"); b.textContent = txt; b.className = cls; b.disabled = dis; b.onclick = fn; mini.append(b); };
       d.targets.forEach((_, i) => {
         const n = i + 1, done = n <= r.hit;
         btn(done ? `T${n} ✓` : `T${n} ✅`, "t" + (done ? " done" : ""), closed || done, () => sendUpdate(r.id, "t" + n));
       });
-      btn("SL ❌", "s", closed, () => sendUpdate(r.id, "sl"));
-      btn("Cost ⚪", "", closed, () => sendUpdate(r.id, "slcost"));
+      if (d.hasSL !== false && d.hasE !== false) btn("SL ❌", "s", closed, () => sendUpdate(r.id, "sl"));
+      if (d.hasE !== false) btn("Cost ⚪", "", closed, () => sendUpdate(r.id, "slcost"));
       btn("✏️", "", false, () => editRecord(r.id));
       btn("🗑", "", false, () => deleteRecord(r.id));
       it.append(top, meta, mini); box.append(it);
@@ -862,7 +881,7 @@
   $("summaryBtn").addEventListener("click", () => {
     const recs = loadLog().filter(r => r.day === todayIST()).reverse();
     if (!recs.length) return showHint("logHint", "Aaj koi call nahi bheji, summary nahi ban sakti.", "err");
-    const W = getW(), count = { t: 0, sl: 0, cost: 0, open: 0 };
+    const W = getW(), count = { t: 0, sl: 0, cost: 0, open: 0, focus: 0 };
     const lines = recs.map(r => {
       const d = derive(r.call);
       if (r.sl) { count.sl++; return `❌ ${d.label}: SL hit`; }
@@ -874,10 +893,11 @@
         return `✅ ${d.label}: ${all ? "All targets" : "T" + r.hit} (+${pts} pts)`;
       }
       if (r.cost) { count.cost++; return `⚪ ${d.label}: SL at cost (no loss)`; }
+      if (r.call.focus) { count.focus++; return `👀 ${d.label}: focus (${r.call.term})`; }
       count.open++; return `⏳ ${d.label}: open`;
     });
     const date = new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
-    const tally = [`✅ Target: ${count.t}`, `❌ SL: ${count.sl}`, count.cost ? `⚪ Cost: ${count.cost}` : null, count.open ? `⏳ Open: ${count.open}` : null].filter(Boolean).join(" | ");
+    const tally = [`✅ Target: ${count.t}`, `❌ SL: ${count.sl}`, count.cost ? `⚪ Cost: ${count.cost}` : null, count.open ? `⏳ Open: ${count.open}` : null, count.focus ? `👀 Focus: ${count.focus}` : null].filter(Boolean).join(" | ");
     $("out").value = finish([`📊 AAJ KA SUMMARY | ${date}`, `⏰ ${nowIST()}`, "", ...lines, "", tally, "", wl(W, "edu")], W);
     summaryMode = true; dirty = false; updateButtons();
     showHint("logHint", "Summary preview mein aa gayi. Chahein toh badlo, phir Send dabao.");
@@ -887,7 +907,7 @@
   // ================= Main Send =================
   function clearForm() {
     const ids = state.mode === "stock"
-      ? ["sName", "sStrike", "sEntry", "sSL", "sT1", "sT2", "sT3"]
+      ? ["sName", "sStrike", "sEntry", "sSL", "sT1", "sT2", "sT3", "sWhen"]
       : ["quick", "strike", "entry"];
     ids.forEach(id => { $(id).value = ""; });
     if (state.mode === "option") showHint("quickHint", "");
