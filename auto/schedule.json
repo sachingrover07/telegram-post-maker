@@ -1,9 +1,9 @@
 {
   "_note": "Apne aap post ki settings. enabled true hone par hi kuch bhejega. Token yahan KABHI na likhein: woh GitHub Secret TELEGRAM_BOT_TOKEN mein rehta hai.",
-  "enabled": false,
+  "enabled": true,
   "channels": {
-    "guruji": [],
-    "sp": []
+    "guruji": ["@stockmarketguruji07"],
+    "sp": ["@sptraderpunjabi"]
   },
   "skipDates": [],
   "promo": {
