@@ -17,7 +17,12 @@
   .sub { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
   label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
-  input, select { width: 100%; padding: 11px 12px; font-size: 16px; color: var(--text);
+  textarea { font-family: inherit; resize: vertical; }
+  .chans { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .chans label { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 14px; color: var(--text);
+                 background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; cursor: pointer; }
+  .chans input { width: auto; margin: 0; accent-color: var(--green); }
+  input, select, textarea { width: 100%; padding: 11px 12px; font-size: 16px; color: var(--text);
                   background: var(--bg); border: 1px solid var(--line); border-radius: 10px; outline: none; }
   input:focus, select:focus { border-color: var(--accent); }
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
@@ -103,6 +108,7 @@
       <button class="btn" id="copyBtn">📋 Copy post</button>
       <a class="btn alt" id="tgBtn" href="#" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">Telegram</a>
     </div>
+    <div class="chans" id="chans"></div>
     <button class="btn send" id="sendBtn">🚀 Send to channel</button>
     <div class="hint" id="sendHint"></div>
   </div>
@@ -114,8 +120,8 @@
       <input id="botToken" type="password" placeholder="123456789:ABC..." autocomplete="off" spellcheck="false">
     </div>
     <div style="margin-top:10px">
-      <label for="chatId">Channel (jaise @mychannel ya -100...)</label>
-      <input id="chatId" placeholder="@mychannel" autocomplete="off" spellcheck="false">
+      <label for="chatId">Channels (har line mein ek: @mychannel ya -100...)</label>
+      <textarea id="chatId" rows="3" placeholder="@channel1&#10;@channel2" autocomplete="off" spellcheck="false"></textarea>
     </div>
     <div class="actions">
       <button class="btn" id="saveBtn">Save</button>
@@ -282,57 +288,105 @@ ${slLine}
 
   // ---- Bot settings (sirf is browser ke localStorage mein) ----
   const KEY_T = "tg_bot_token", KEY_C = "tg_chat_id";
-  const getCfg = () => ({ token: localStorage.getItem(KEY_T) || "", chat: localStorage.getItem(KEY_C) || "" });
+  const KEY_SEL = "tg_selected";
+  const parseChats = s => [...new Set(s.split(/[\n,]+/).map(x => x.trim()).filter(Boolean))];
+  const getCfg = () => ({ token: localStorage.getItem(KEY_T) || "", chats: parseChats(localStorage.getItem(KEY_C) || "") });
 
   function showHint(id, msg, cls) { const h = $(id); h.className = "hint" + (cls ? " " + cls : ""); h.textContent = msg; }
 
+  // Kaunse channel tick the, yaad rakho (default: sab)
+  function getSelected(chats) {
+    let sel; try { sel = JSON.parse(localStorage.getItem(KEY_SEL)); } catch {}
+    return Array.isArray(sel) ? chats.filter(c => sel.includes(c)) : chats.slice();
+  }
+
+  function renderChans() {
+    const { chats } = getCfg(), sel = getSelected(chats), box = $("chans");
+    box.innerHTML = "";
+    chats.forEach(ch => {
+      const l = document.createElement("label");
+      const cb = document.createElement("input");
+      cb.type = "checkbox"; cb.value = ch; cb.checked = sel.includes(ch);
+      cb.addEventListener("change", () => {
+        localStorage.setItem(KEY_SEL, JSON.stringify([...box.querySelectorAll("input:checked")].map(i => i.value)));
+        updateSendLabel();
+      });
+      l.append(cb, document.createTextNode(ch));
+      box.append(l);
+    });
+    box.style.display = chats.length > 1 ? "flex" : "none";
+    updateSendLabel();
+  }
+
+  const checkedChats = () => {
+    const { chats } = getCfg();
+    return chats.length > 1 ? [...$("chans").querySelectorAll("input:checked")].map(i => i.value) : chats;
+  };
+
+  function updateSendLabel() {
+    const n = checkedChats().length;
+    $("sendBtn").textContent = n > 1 ? `🚀 Send to ${n} channels` : "🚀 Send to channel";
+  }
+
   function loadCfg() {
     const c = getCfg();
-    $("botToken").value = c.token; $("chatId").value = c.chat;
-    if (c.token && c.chat) showHint("sendHint", "Channel: " + c.chat);
+    $("botToken").value = c.token; $("chatId").value = c.chats.join("\n");
+    renderChans();
+    if (c.token && c.chats.length) showHint("sendHint", c.chats.length > 1 ? "Jin channels par bhejna hai, unpar tick lagayein." : "Channel: " + c.chats[0]);
     else { showHint("sendHint", "Pehle ⚙️ Bot settings mein token aur channel daalein."); $("settings").open = true; }
   }
 
   $("saveBtn").addEventListener("click", async () => {
-    const token = $("botToken").value.trim(), chat = $("chatId").value.trim();
+    const token = $("botToken").value.trim(), chats = parseChats($("chatId").value);
     if (!/^\d+:[\w-]{20,}$/.test(token)) return showHint("setHint", "Token sahi format mein nahi lag raha.", "err");
-    if (!chat) return showHint("setHint", "Channel daalein.", "err");
+    if (!chats.length) return showHint("setHint", "Kam se kam ek channel daalein.", "err");
+    const bad = chats.filter(c => !/^(@\w{4,}|-?\d+)$/.test(c));
+    if (bad.length) return showHint("setHint", "Yeh channel sahi format mein nahi: " + bad.join(", "), "err");
     showHint("setHint", "Check kar raha hoon...");
     try {
       const me = await (await fetch(`https://api.telegram.org/bot${token}/getMe`)).json();
       if (!me.ok) return showHint("setHint", "Token galat hai: " + (me.description || ""), "err");
-      localStorage.setItem(KEY_T, token); localStorage.setItem(KEY_C, chat);
-      showHint("setHint", `✓ Saved. Bot: @${me.result.username}`, "ok");
+      localStorage.setItem(KEY_T, token); localStorage.setItem(KEY_C, chats.join("\n"));
+      localStorage.removeItem(KEY_SEL); // naye save par sab channel tick
+      showHint("setHint", `✓ Saved. Bot: @${me.result.username}, ${chats.length} channel`, "ok");
       loadCfg();
     } catch { showHint("setHint", "Internet ya Telegram se connect nahi ho paya.", "err"); }
   });
 
   $("clearBtn").addEventListener("click", () => {
-    localStorage.removeItem(KEY_T); localStorage.removeItem(KEY_C);
+    [KEY_T, KEY_C, KEY_SEL].forEach(k => localStorage.removeItem(k));
     $("botToken").value = ""; $("chatId").value = "";
-    showHint("setHint", "Token is browser se hata diya.", "ok"); loadCfg();
+    showHint("setHint", "Token aur channels is browser se hata diye.", "ok"); loadCfg();
   });
+
+  function friendlyError(msg) {
+    if (/not enough rights|administrator|member of the channel/i.test(msg)) return "bot Admin nahi hai ya Post permission nahi";
+    if (/chat not found/i.test(msg)) return "channel nahi mila";
+    return msg;
+  }
 
   let sending = false;
   $("sendBtn").addEventListener("click", async () => {
     const post = buildPost(); if (!post || sending) return;
-    const c = getCfg();
-    if (!c.token || !c.chat) { $("settings").open = true; return showHint("sendHint", "Pehle ⚙️ Bot settings bharein.", "err"); }
-    if (!confirm(`Yeh post ${c.chat} par bhejni hai?\n\n${post}`)) return;
+    const { token } = getCfg(), targets = checkedChats();
+    if (!token || !getCfg().chats.length) { $("settings").open = true; return showHint("sendHint", "Pehle ⚙️ Bot settings bharein.", "err"); }
+    if (!targets.length) return showHint("sendHint", "Kam se kam ek channel par tick lagayein.", "err");
+    if (!confirm(`Yeh post ${targets.join(" aur ")} par bhejni hai?\n\n${post}`)) return;
     sending = true; $("sendBtn").disabled = true; showHint("sendHint", "Bhej raha hoon...");
-    try {
-      const r = await (await fetch(`https://api.telegram.org/bot${c.token}/sendMessage`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_id: c.chat, text: post })
-      })).json();
-      if (r.ok) showHint("sendHint", `✓ Post ${c.chat} par chali gayi (${nowIST()})`, "ok");
-      else {
-        let msg = r.description || "Error";
-        if (/not enough rights|administrator/i.test(msg)) msg = "Bot channel mein Admin nahi hai ya Post permission nahi hai.";
-        else if (/chat not found/i.test(msg)) msg = "Channel nahi mila. Naam (@...) check karein, aur bot ko Admin banayein.";
-        showHint("sendHint", "❌ " + msg, "err");
-      }
-    } catch { showHint("sendHint", "❌ Internet ya Telegram se connect nahi ho paya.", "err"); }
+    const done = [], failed = [];
+    for (const ch of targets) {
+      try {
+        const r = await (await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chat_id: ch, text: post })
+        })).json();
+        if (r.ok) done.push(ch); else failed.push(`${ch}: ${friendlyError(r.description || "Error")}`);
+      } catch { failed.push(`${ch}: internet ya Telegram se connect nahi hua`); }
+    }
+    let msg = done.length ? `✓ ${done.join(", ")} par chali gayi (${nowIST()})` : "";
+    if (failed.length) msg += (msg ? "\n" : "") + "❌ " + failed.join("\n❌ ");
+    showHint("sendHint", msg, failed.length ? "err" : "ok");
+    $("sendHint").style.whiteSpace = "pre-line";
     sending = false; $("sendBtn").disabled = !buildPost();
   });
 
