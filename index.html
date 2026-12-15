@@ -114,6 +114,7 @@
         <label>Trade</label>
         <div class="seg" id="sTerm">
           <button data-v="INTRADAY" class="on">Intraday</button>
+          <button data-v="BTST">BTST</button>
           <button data-v="POSITIONAL">Positional</button>
         </div>
       </div>
@@ -773,7 +774,7 @@
       const it = document.createElement("div"); it.className = "item";
       const top = document.createElement("div"); top.className = "top";
       const name = document.createElement("span");
-      name.textContent = d.label + (r.call.kind === "stock" ? ` · ${r.call.term === "POSITIONAL" ? "Positional" : "Intraday"}` : "");
+      name.textContent = d.label + (r.call.kind === "stock" ? ` · ${{ POSITIONAL: "Positional", BTST: "BTST" }[r.call.term] || "Intraday"}` : "");
       const s = document.createElement("span"); s.textContent = `${st.icon} ${st.text}`;
       top.append(name, s);
       const meta = document.createElement("div"); meta.className = "meta";
