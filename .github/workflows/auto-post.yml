@@ -1,0 +1,45 @@
+name: Auto post (Telegram)
+
+# Time UTC mein hota hai (IST = UTC + 5:30). GitHub kabhi kabhi 5-20 minute der se chalata hai.
+on:
+  schedule:
+    - cron: "30 3 * * 1-5"   # 9:00 AM IST, Som-Shukra: Market open poll
+    - cron: "30 13 * * *"    # 7:00 PM IST, roz: Instagram + YouTube promo
+    - cron: "30 15 * * *"    # 9:00 PM IST, roz: Din kaisa raha poll
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "Kya bhejna hai"
+        required: true
+        type: choice
+        options: [market_poll, promo, day_poll]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auto-post-${{ github.event.schedule || inputs.job }}
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Post bhejo
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          SCHEDULE: ${{ github.event.schedule }}
+          MANUAL_JOB: ${{ inputs.job }}
+        run: |
+          case "$SCHEDULE" in
+            "30 3 * * 1-5") JOB=market_poll ;;
+            "30 13 * * *") JOB=promo ;;
+            "30 15 * * *") JOB=day_poll ;;
+            *) JOB="$MANUAL_JOB" ;;
+          esac
+          node auto/auto-post.mjs "$JOB"

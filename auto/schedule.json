@@ -1,0 +1,41 @@
+{
+  "_note": "Apne aap post ki settings. enabled true hone par hi kuch bhejega. Token yahan KABHI na likhein: woh GitHub Secret TELEGRAM_BOT_TOKEN mein rehta hai.",
+  "enabled": false,
+  "channels": {
+    "guruji": [],
+    "sp": []
+  },
+  "skipDates": [],
+  "promo": {
+    "guruji": {
+      "insta": "https://www.instagram.com/stockmarketguruji/",
+      "yt": "https://www.youtube.com/@stockmarketguruji07",
+      "texts": [
+        "🔥 Stock Market Guru Ji se har jagah judiye!\n\n📸 Instagram par FOLLOW karein:\n👉 {insta}\n\n▶️ YouTube par SUBSCRIBE karein:\n👉 {yt}\n\n📊 Daily market update, option study aur trading ki seekh, sab ek jagah.\n🔔 Notification ON rakhein, koi update miss na ho!\n\n⚠️Educational purpose only.",
+        "📈 Market ki har chaal, sabse pehle!\n\nStock Market Guru Ji ko follow karo 👇\n\n📸 Instagram: {insta}\n▶️ YouTube: {yt}\n\nRoz ke reels, market update aur option ki seekh 🎯\n\n⚠️Educational purpose only.",
+        "🙏 Namaste dosto!\n\nAgar aapko yahan ki study posts pasand aati hain, to Instagram aur YouTube par bhi saath judiye 💙\n\n📸 Instagram par FOLLOW: {insta}\n▶️ YouTube par SUBSCRIBE: {yt}\n\n🔔 Bell icon dabana mat bhoolna!\n\n⚠️Educational purpose only."
+      ]
+    },
+    "sp": {
+      "insta": "https://www.instagram.com/sptraderpunjabi/",
+      "yt": "https://www.youtube.com/@sptraderpunjabi",
+      "texts": [
+        "🔥 SP Trader Punjabi naal har jagah judo!\n\n📸 Instagram te FOLLOW karo:\n👉 {insta}\n\n▶️ YouTube te SUBSCRIBE karo:\n👉 {yt}\n\n📊 Trading di seekh, market update aur option study, sab Punjabi vich.\n🔔 Notification ON rakho, koi update miss na hove!\n\n⚠️Educational purpose only.",
+        "📈 Market di har chaal, sab ton pehlan!\n\nSP Trader Punjabi nu follow karo 👇\n\n📸 Instagram: {insta}\n▶️ YouTube: {yt}\n\nRoz de reels, market update te trading di seekh 🎯\n\n⚠️Educational purpose only.",
+        "🙏 Sat Sri Akal dosto!\n\nJe tuhanu ethe diyan posts changiyan lagdiyan ne, taan Instagram te YouTube te vi saath judo 💙\n\n📸 Instagram te FOLLOW: {insta}\n▶️ YouTube te SUBSCRIBE: {yt}\n\n🔔 Bell icon dabauna na bhullna!\n\n⚠️Educational purpose only."
+      ]
+    }
+  },
+  "polls": {
+    "market": {
+      "intro": "",
+      "question": "Today Market Open 📊",
+      "options": ["Will open on call", "Will open on put"]
+    },
+    "day": {
+      "intro": "🌟 Aaj Aapka Din Kaisa Raha?\n\nChaliye dosto, aaj ka din kaisa raha? 😊\n❤️ Khush raho, positive raho!\n\nApna experience poll mein share karo 👇",
+      "question": "📊 Aaj ka din kaisa raha?",
+      "options": ["🔥 Bahut Badhiya!", "😊 Achha Raha", "😐 Normal Tha", "😔 Thoda Mushkil Raha", "💪 Kal Aur Behtar Hoga!"]
+    }
+  }
+}
