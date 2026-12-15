@@ -2,7 +2,15 @@
 <html lang="hi">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1720">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Post Maker">
 <title>Telegram Post Maker | Stock Market Guru</title>
 <style>
   :root {
@@ -12,7 +20,7 @@
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
          background: var(--bg); color: var(--text); }
-  main { max-width: 560px; margin: 0 auto; padding: 16px 14px 40px; }
+  main { max-width: 560px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 14px max(40px, env(safe-area-inset-bottom)); }
   h1 { font-size: 20px; margin: 4px 0 2px; }
   .sub { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
@@ -58,7 +66,10 @@
 </head>
 <body>
 <main>
-  <h1>📢 Telegram Post Maker</h1>
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+    <h1>📢 Telegram Post Maker</h1>
+    <button class="btn alt" id="installBtn" hidden style="padding:8px 12px;font-size:14px">📲 Install app</button>
+  </div>
   <div class="sub">Option aur Stock STUDY post. Bharo, Enter dabao, post channel par.</div>
 
   <div class="tabs" id="mode">
@@ -655,6 +666,16 @@ ${slLine}
   setSeg("mode", localStorage.getItem("tg_mode") === "stock" ? "stock" : "option");
   applyLayout();
   render();
+
+  // ---- App (PWA): offline + install button ----
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  let installEvt = null;
+  window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; $("installBtn").hidden = false; });
+  $("installBtn").addEventListener("click", async () => {
+    if (!installEvt) return;
+    installEvt.prompt(); await installEvt.userChoice; installEvt = null; $("installBtn").hidden = true;
+  });
+  window.addEventListener("appinstalled", () => { $("installBtn").hidden = true; });
   loadCfg();
 </script>
 </body>
