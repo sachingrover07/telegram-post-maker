@@ -37,6 +37,9 @@
          background: var(--accent); color: #fff; }
   .btn.alt { background: transparent; border: 1px solid var(--line); color: var(--text); flex: 0 0 auto; }
   .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.send { width: 100%; margin-top: 8px; background: var(--green); }
+  .ok { color: var(--green); }
+  summary { cursor: pointer; font-weight: 600; }
   .rules { font-size: 12px; color: var(--muted); line-height: 1.6; }
   .toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--green); color: #fff;
            padding: 10px 18px; border-radius: 20px; font-weight: 600; opacity: 0; transition: opacity .2s; pointer-events: none; }
@@ -100,7 +103,30 @@
       <button class="btn" id="copyBtn">📋 Copy post</button>
       <a class="btn alt" id="tgBtn" href="#" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">Telegram</a>
     </div>
+    <button class="btn send" id="sendBtn">🚀 Send to channel</button>
+    <div class="hint" id="sendHint"></div>
   </div>
+
+  <details class="card" id="settings">
+    <summary>⚙️ Bot settings</summary>
+    <div style="margin-top:12px">
+      <label for="botToken">Bot token (@BotFather se)</label>
+      <input id="botToken" type="password" placeholder="123456789:ABC..." autocomplete="off" spellcheck="false">
+    </div>
+    <div style="margin-top:10px">
+      <label for="chatId">Channel (jaise @mychannel ya -100...)</label>
+      <input id="chatId" placeholder="@mychannel" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="actions">
+      <button class="btn" id="saveBtn">Save</button>
+      <button class="btn alt" id="clearBtn">Hatao</button>
+    </div>
+    <div class="hint" id="setHint"></div>
+    <div class="rules" style="margin-top:8px">
+      Token sirf isi phone/browser mein save hota hai, kahin aur nahi jaata (sirf Telegram ko post bhejte waqt).
+      Bot ko channel mein Admin banayein, "Post Messages" permission ke saath.
+    </div>
+  </details>
 
   <div class="rules">
     Rules: Target T1/T2/T3 = Entry +30 / +60 / +90. Risk: NIFTY = Entry −30, SENSEX = Entry −50.<br>
@@ -240,6 +266,7 @@ ${slLine}
     const post = buildPost();
     $("out").textContent = post || "Strike aur Entry daalo, post yahan dikhegi.";
     $("copyBtn").disabled = !post;
+    $("sendBtn").disabled = !post;
     $("tgBtn").href = post ? "https://t.me/share/url?url=" + encodeURIComponent(post) : "https://t.me/";
   }
 
@@ -253,8 +280,65 @@ ${slLine}
     const t = $("toast"); t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 1200);
   });
 
+  // ---- Bot settings (sirf is browser ke localStorage mein) ----
+  const KEY_T = "tg_bot_token", KEY_C = "tg_chat_id";
+  const getCfg = () => ({ token: localStorage.getItem(KEY_T) || "", chat: localStorage.getItem(KEY_C) || "" });
+
+  function showHint(id, msg, cls) { const h = $(id); h.className = "hint" + (cls ? " " + cls : ""); h.textContent = msg; }
+
+  function loadCfg() {
+    const c = getCfg();
+    $("botToken").value = c.token; $("chatId").value = c.chat;
+    if (c.token && c.chat) showHint("sendHint", "Channel: " + c.chat);
+    else { showHint("sendHint", "Pehle ⚙️ Bot settings mein token aur channel daalein."); $("settings").open = true; }
+  }
+
+  $("saveBtn").addEventListener("click", async () => {
+    const token = $("botToken").value.trim(), chat = $("chatId").value.trim();
+    if (!/^\d+:[\w-]{20,}$/.test(token)) return showHint("setHint", "Token sahi format mein nahi lag raha.", "err");
+    if (!chat) return showHint("setHint", "Channel daalein.", "err");
+    showHint("setHint", "Check kar raha hoon...");
+    try {
+      const me = await (await fetch(`https://api.telegram.org/bot${token}/getMe`)).json();
+      if (!me.ok) return showHint("setHint", "Token galat hai: " + (me.description || ""), "err");
+      localStorage.setItem(KEY_T, token); localStorage.setItem(KEY_C, chat);
+      showHint("setHint", `✓ Saved. Bot: @${me.result.username}`, "ok");
+      loadCfg();
+    } catch { showHint("setHint", "Internet ya Telegram se connect nahi ho paya.", "err"); }
+  });
+
+  $("clearBtn").addEventListener("click", () => {
+    localStorage.removeItem(KEY_T); localStorage.removeItem(KEY_C);
+    $("botToken").value = ""; $("chatId").value = "";
+    showHint("setHint", "Token is browser se hata diya.", "ok"); loadCfg();
+  });
+
+  let sending = false;
+  $("sendBtn").addEventListener("click", async () => {
+    const post = buildPost(); if (!post || sending) return;
+    const c = getCfg();
+    if (!c.token || !c.chat) { $("settings").open = true; return showHint("sendHint", "Pehle ⚙️ Bot settings bharein.", "err"); }
+    if (!confirm(`Yeh post ${c.chat} par bhejni hai?\n\n${post}`)) return;
+    sending = true; $("sendBtn").disabled = true; showHint("sendHint", "Bhej raha hoon...");
+    try {
+      const r = await (await fetch(`https://api.telegram.org/bot${c.token}/sendMessage`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chat_id: c.chat, text: post })
+      })).json();
+      if (r.ok) showHint("sendHint", `✓ Post ${c.chat} par chali gayi (${nowIST()})`, "ok");
+      else {
+        let msg = r.description || "Error";
+        if (/not enough rights|administrator/i.test(msg)) msg = "Bot channel mein Admin nahi hai ya Post permission nahi hai.";
+        else if (/chat not found/i.test(msg)) msg = "Channel nahi mila. Naam (@...) check karein, aur bot ko Admin banayein.";
+        showHint("sendHint", "❌ " + msg, "err");
+      }
+    } catch { showHint("sendHint", "❌ Internet ya Telegram se connect nahi ho paya.", "err"); }
+    sending = false; $("sendBtn").disabled = !buildPost();
+  });
+
   $("time").value = nowIST();
   render();
+  loadCfg();
 </script>
 </body>
 </html>
