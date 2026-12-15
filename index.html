@@ -33,11 +33,10 @@
   .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-top: 10px; }
   [hidden] { display: none !important; }
   .modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 14px; z-index: 10; }
-  .modal[hidden] { display: none; }
   .modal .box { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; width: 100%; max-width: 440px; }
   input, select, textarea { width: 100%; padding: 11px 12px; font-size: 16px; color: var(--text);
                   background: var(--bg); border: 1px solid var(--line); border-radius: 10px; outline: none; }
-  input:focus, select:focus { border-color: var(--accent); }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
   .seg { display: flex; flex-wrap: wrap; gap: 6px; }
   .seg button { flex: 1 1 auto; padding: 9px 10px; font-size: 14px; border-radius: 10px; cursor: pointer;
@@ -46,19 +45,35 @@
   .seg.type button.on[data-v="sl"] { background: var(--red); border-color: var(--red); }
   .seg.type button.on[data-v="slcost"] { background: var(--grey); border-color: var(--grey); }
   .seg.type button.on[data-v^="t"] { background: var(--green); border-color: var(--green); }
-  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; min-height: 16px; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; min-height: 16px; white-space: pre-line; }
   .err { color: var(--red); }
-  pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: 15px;
+  .ok { color: var(--green); }
+  pre, #out { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: 15px;
         line-height: 1.45; background: #0b1218; border-radius: 10px; padding: 14px; border: 1px solid var(--line); }
+  #out { min-height: 300px; }
   .actions { display: flex; gap: 8px; margin-top: 10px; }
   .btn { flex: 1; padding: 13px; font-size: 16px; font-weight: 600; border: 0; border-radius: 12px; cursor: pointer;
          background: var(--accent); color: #fff; }
   .btn.alt { background: transparent; border: 1px solid var(--line); color: var(--text); flex: 0 0 auto; }
   .btn:disabled { opacity: .45; cursor: not-allowed; }
   .btn.send { width: 100%; margin-top: 8px; background: var(--green); }
-  .ok { color: var(--green); }
+  .btn.small { padding: 7px 12px; font-size: 13px; }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .linkbtn { background: none; border: 0; color: var(--accent); font-size: 13px; cursor: pointer; padding: 4px 0; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text); margin-top: 10px; cursor: pointer; }
+  .check input { width: 18px; height: 18px; margin: 0; accent-color: var(--green); }
   summary { cursor: pointer; font-weight: 600; }
   .rules { font-size: 12px; color: var(--muted); line-height: 1.6; }
+  .item { border-top: 1px solid var(--line); padding: 10px 0; }
+  .item:first-child { border-top: 0; }
+  .item .top { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 14px; }
+  .item .meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .mini { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .mini button { padding: 7px 10px; font-size: 13px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: var(--text); cursor: pointer; }
+  .mini button.t { border-color: var(--green); }
+  .mini button.s { border-color: var(--red); }
+  .mini button.done { background: var(--green); border-color: var(--green); color: #fff; }
+  .mini button:disabled { opacity: .4; cursor: not-allowed; }
   .toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--green); color: #fff;
            padding: 10px 18px; border-radius: 20px; font-weight: 600; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .toast.show { opacity: 1; }
@@ -66,7 +81,7 @@
 </head>
 <body>
 <main>
-  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+  <div class="head">
     <h1>📢 Telegram Post Maker</h1>
     <button class="btn alt" id="installBtn" hidden style="padding:8px 12px;font-size:14px">📲 Install app</button>
   </div>
@@ -167,8 +182,11 @@
   </div>
 
   <div class="card">
-    <label>Preview</label>
-    <pre id="out"></pre>
+    <div class="head">
+      <label for="out" style="margin:0">Preview (yahin badal bhi sakte ho)</label>
+      <button class="linkbtn" id="resetEdit" hidden>↺ Original wapas</button>
+    </div>
+    <textarea id="out" spellcheck="false" style="margin-top:6px"></textarea>
     <div class="actions">
       <button class="btn" id="copyBtn">📋 Copy post</button>
       <a class="btn alt" id="tgBtn" href="#" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">Telegram</a>
@@ -176,6 +194,30 @@
     <button class="btn send" id="sendBtn">🚀 Send to channel</button>
     <div class="hint" id="sendHint"></div>
   </div>
+
+  <div class="card">
+    <div class="head">
+      <div style="font-weight:600">📋 Bheji hui calls</div>
+      <button class="btn alt small" id="summaryBtn">📊 Aaj ka summary</button>
+    </div>
+    <div class="rules" style="margin-top:4px">Ek tap mein update; woh asli call ke reply mein jayega.</div>
+    <div id="log" style="margin-top:8px"></div>
+    <div class="hint" id="logHint"></div>
+  </div>
+
+  <details class="card" id="wording">
+    <summary>✍️ Post ki wording</summary>
+    <div class="rules" style="margin-top:8px">Koi line khaali chhodo toh woh post mein nahi aayegi. Apne aap save hota hai.</div>
+    <div style="margin-top:10px"><label for="wChase">New call ki line</label><input id="wChase" class="w" data-k="chase"></div>
+    <div style="margin-top:10px"><label for="wEdu">Disclaimer (har post mein)</label><input id="wEdu" class="w" data-k="edu"></div>
+    <div style="margin-top:10px"><label for="wNotrec">New call ki aakhri line</label><input id="wNotrec" class="w" data-k="notrec"></div>
+    <div style="margin-top:10px"><label for="wDisc">SL hit wali line</label><input id="wDisc" class="w" data-k="disc"></div>
+    <div style="margin-top:10px"><label for="wFooter">Sabse neeche (khaali = kuch nahi)</label>
+      <input id="wFooter" class="w" data-k="footer" placeholder="Jaise: 👉 Join: t.me/stockmarketguruji07"></div>
+    <label class="check"><input type="checkbox" id="wBold" class="w" data-k="bold"> Heading aur targets <b>bold</b> (bot se bhejne par)</label>
+    <label class="check"><input type="checkbox" id="wPin" class="w" data-k="pin"> New call channel mein apne aap pin karo</label>
+    <div class="actions"><button class="btn alt small" id="wReset">↺ Default wording</button></div>
+  </details>
 
   <details class="card" id="settings">
     <summary>⚙️ Bot settings</summary>
@@ -201,37 +243,195 @@
     <div class="rules" style="margin-top:8px">
       Token PIN se lock (encrypt) hokar sirf isi phone/browser mein save hota hai; PIN kahin save nahi hota.
       Sirf channels badalne ho toh token khaali chhodein, bas PIN daalein. PIN badalna ho toh token dobara daalein.
-      Bot ko channel mein Admin banayein, "Post Messages" permission ke saath.
+      Bot ko channel mein Admin banayein: "Post Messages", "Edit Messages" (edit/pin ke liye) aur "Delete Messages".
     </div>
   </details>
-
-  <div class="modal" id="pinModal" hidden>
-    <div class="box">
-      <div style="font-weight:600;margin-bottom:8px" id="pinTitle">🔒 PIN daalkar bhejein</div>
-      <pre id="pinPreview" style="max-height:38vh;overflow:auto;font-size:13px"></pre>
-      <input id="pinInput" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" style="margin-top:10px">
-      <div class="hint" id="pinHint"></div>
-      <div class="actions">
-        <button class="btn send" id="pinOk" style="margin-top:0">🚀 Bhejo</button>
-        <button class="btn alt" id="pinCancel">Cancel</button>
-      </div>
-    </div>
-  </div>
 
   <div class="rules" id="optRules">
     Rules: Target T1/T2/T3 = Entry +30 / +60 / +90. Risk: NIFTY = Entry −30, SENSEX = Entry −50.<br>
     Strike ~2xxxx = NIFTY, ~8xxxx = SENSEX (apne aap chun leta hai).
   </div>
 </main>
+
+<div class="modal" id="pinModal" hidden>
+  <div class="box">
+    <div style="font-weight:600;margin-bottom:8px" id="pinTitle">🔒 PIN daalkar bhejein</div>
+    <pre id="pinPreview" style="max-height:38vh;overflow:auto;font-size:13px"></pre>
+    <input id="pinInput" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" style="margin-top:10px">
+    <div class="hint" id="pinHint"></div>
+    <div class="actions">
+      <button class="btn send" id="pinOk" style="margin-top:0">🚀 Bhejo</button>
+      <button class="btn alt" id="pinCancel">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="editModal" hidden>
+  <div class="box">
+    <div style="font-weight:600;margin-bottom:8px">✏️ Bheji hui post badlo</div>
+    <textarea id="editText" rows="12"></textarea>
+    <div class="hint" id="editHint"></div>
+    <div class="actions">
+      <button class="btn" id="editSave">Save (channels mein badlo)</button>
+      <button class="btn alt" id="editCancel">Cancel</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast">Copied ✓</div>
 
 <script>
   const $ = id => document.getElementById(id);
   const state = { mode: "option", index: "NIFTY", opt: "CE", type: "new", sTerm: "INTRADAY", sSeg: "EQ", sSide: "BUY" };
+  let dirty = false;        // preview mein haath se badla
+  let summaryMode = false;  // preview mein summary post hai
 
   function nowIST() {
     return new Date().toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true });
   }
+  const todayIST = (d = new Date()) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const fmt = n => Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, "");
+  function showHint(id, msg, cls) { const h = $(id); h.className = "hint" + (cls ? " " + cls : ""); h.textContent = msg; }
+  function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 1400); }
+
+  // ================= Wording settings =================
+  const KEY_W = "tg_wording";
+  const DEF_W = {
+    chase: "📌 Avoid chasing momentum.",
+    edu: "⚠️Educational purpose only.",
+    notrec: "Not a buy/sell recommendation",
+    disc: "📌 Discipline > Prediction. Next level ka wait.",
+    footer: "", bold: true, pin: false
+  };
+  function getW() { try { return { ...DEF_W, ...JSON.parse(localStorage.getItem(KEY_W) || "{}") }; } catch { return { ...DEF_W }; } }
+  function loadW() {
+    const W = getW();
+    document.querySelectorAll(".w").forEach(el => { if (el.type === "checkbox") el.checked = !!W[el.dataset.k]; else el.value = W[el.dataset.k]; });
+  }
+  document.querySelectorAll(".w").forEach(el => el.addEventListener(el.type === "checkbox" ? "change" : "input", () => {
+    const W = getW(); W[el.dataset.k] = el.type === "checkbox" ? el.checked : el.value;
+    localStorage.setItem(KEY_W, JSON.stringify(W)); render();
+  }));
+  $("wReset").addEventListener("click", () => { localStorage.removeItem(KEY_W); loadW(); render(); toast("Default wording wapas"); });
+
+  // ================= Post banana =================
+  // call = ek trade ka data; usi se new call aur saare update posts bante hain
+  function derive(c) {
+    if (c.kind === "option") {
+      const isNifty = c.index === "NIFTY", E = fmt(c.entry);
+      const sl = c.entry - (isNifty ? 30 : 50);
+      const title = isNifty ? `📊 NIFTY ${c.strike} ${c.opt}` : `📈SENSEX ${c.strike} ${c.opt}`;
+      return {
+        label: `${c.index} ${c.strike} ${c.opt}`, newHead: `${title} | STUDY`, E,
+        targets: [c.entry + 30, c.entry + 60, c.entry + 90], sl,
+        entryLine: `🔹 Entry: ₹${E}`,
+        slNew: `🛑 Risk: ₹${fmt(sl)} wait for level`, slHit: `🛑 Risk ₹${fmt(sl)} hit`
+      };
+    }
+    const isOpt = c.seg !== "EQ", up = isOpt || c.side === "BUY", E = fmt(c.entry);
+    const label = isOpt ? `${c.name} ${c.strike} ${c.seg}` : c.name;
+    return {
+      label, newHead: `💹 ${label} | ${c.term} | STUDY`, E, targets: c.targets, sl: c.sl,
+      entryLine: isOpt ? `🔹 Entry: ₹${E}` : (up ? `🔹 Buy above: ₹${E}` : `🔹 Sell below: ₹${E}`),
+      slNew: `🛑 SL: ₹${fmt(c.sl)}`, slHit: `🛑 SL ₹${fmt(c.sl)} hit`
+    };
+  }
+
+  // Lines jodo: null = line nahi, khaali lines double nahi, neeche footer
+  function finish(lines, W) {
+    if ((W.footer || "").trim()) lines.push("", W.footer.trim());
+    const out = [];
+    for (const l of lines) {
+      if (l === null || l === undefined) continue;
+      if (l === "" && (!out.length || out[out.length - 1] === "")) continue;
+      out.push(l);
+    }
+    while (out.length && out[out.length - 1] === "") out.pop();
+    return out.join("\n");
+  }
+  const wl = (W, k) => ((W[k] || "").trim() ? W[k].trim() : null);
+
+  function buildFromCall(c, type, time) {
+    const W = getW(), d = derive(c);
+    const pts = v => fmt(Math.round(Math.abs(v - c.entry) * 100) / 100);
+    switch (type) {
+      case "new":
+        return finish([d.newHead, `⏰ ${time}`, "", d.entryLine, "",
+          ...d.targets.map((v, i) => `🎯T${i + 1} ₹${fmt(v)}`), "",
+          d.slNew, `🔄 T1 ke baad SL cost (₹${d.E}) par`, "",
+          wl(W, "chase"), wl(W, "edu"), wl(W, "notrec")], W);
+      case "t1": case "t2": case "t3": {
+        const n = Number(type[1]), tgt = d.targets[n - 1];
+        if (tgt === undefined) return { err: `T${n} ka price bharo.` };
+        const many = d.targets.length > 1;
+        const head = n === d.targets.length && many ? "ALL TARGETS DONE" : `T${n} DONE`;
+        return finish([`✅ ${d.label} | ${head}`, "", d.entryLine,
+          `🎯 T${n} ₹${fmt(tgt)} achieved (+${pts(tgt)} pts)`, `⏰ ${time}`,
+          ...(n === 1 && many ? ["", `🔄 SL ab cost (₹${d.E}) par`] : []), "", wl(W, "edu")], W);
+      }
+      case "sl":
+        return finish([`❌ ${d.label} | SL HIT`, "", d.entryLine, d.slHit, `⏰ ${time}`, "",
+          wl(W, "disc"), "", wl(W, "edu")], W);
+      case "slcost":
+        return finish([`⚪ ${d.label} | SL HIT AT COST`, "", d.entryLine, "🛑 No loss", `⏰ ${time}`, "",
+          wl(W, "disc"), "", wl(W, "edu")], W);
+    }
+  }
+
+  // Form se call data
+  function formCall() {
+    if (state.mode === "option") {
+      const strike = $("strike").value.trim(), entry = parseFloat($("entry").value);
+      if (!strike || isNaN(entry)) return { err: "" };
+      return { call: { kind: "option", index: state.index, opt: state.opt, strike, entry } };
+    }
+    const num = id => { const v = $(id).value.trim(); return v === "" ? null : parseFloat(v); };
+    const name = $("sName").value.trim().toUpperCase(), seg = state.sSeg, isOpt = seg !== "EQ";
+    const strike = $("sStrike").value.trim();
+    const entry = num("sEntry"), sl = num("sSL"), tg = [num("sT1"), num("sT2"), num("sT3")];
+    const miss = [];
+    if (!name) miss.push("stock naam"); if (isOpt && !strike) miss.push("strike");
+    if (entry === null) miss.push("entry"); if (sl === null) miss.push("SL"); if (tg[0] === null) miss.push("T1");
+    if (miss.length) return { err: "Bharo: " + miss.join(", ") };
+    if ([entry, sl, ...tg].some(v => v !== null && (isNaN(v) || v <= 0))) return { err: "Sirf number daalein." };
+    if (tg[1] === null && tg[2] !== null) return { err: "T3 se pehle T2 bharo." };
+    const up = isOpt || state.sSide === "BUY", targets = tg.filter(v => v !== null), chain = [sl, entry, ...targets];
+    if (!chain.every((v, i) => i === 0 || (up ? v > chain[i - 1] : v < chain[i - 1])))
+      return { err: up ? "Check karo: SL < Entry < T1 < T2 < T3 hona chahiye." : "Sell mein: SL > Entry > T1 > T2 > T3 hona chahiye." };
+    return { call: { kind: "stock", name, seg, side: isOpt ? "BUY" : state.sSide, term: state.sTerm, strike, entry, sl, targets } };
+  }
+
+  let formErr = "";
+  function buildPost() {
+    formErr = "";
+    const f = formCall();
+    if (!f.call) { formErr = f.err; return null; }
+    const r = buildFromCall(f.call, state.type, $("time").value.trim() || nowIST());
+    if (typeof r !== "string") { formErr = r.err; return null; }
+    return r;
+  }
+
+  // ================= Preview (badal bhi sakte ho) =================
+  let genOk = false;
+  function render() {
+    dirty = false; summaryMode = false;
+    const post = buildPost(); genOk = !!post;
+    $("out").value = post || "";
+    $("out").placeholder = state.mode === "stock" ? "Stock naam, Entry, SL aur T1 bharo, post yahan dikhegi."
+                                                  : "Strike aur Entry daalo, post yahan dikhegi.";
+    const anyStock = ["sName", "sEntry", "sSL", "sT1"].some(id => $(id).value.trim());
+    showHint("stockHint", state.mode === "stock" && anyStock ? formErr : "", "err");
+    updateButtons();
+  }
+  const canSend = () => !!$("out").value.trim() && (genOk || dirty || summaryMode);
+  function updateButtons() {
+    const ok = canSend();
+    $("copyBtn").disabled = !ok; $("sendBtn").disabled = !ok || sending;
+    $("tgBtn").href = ok ? "https://t.me/share/url?url=" + encodeURIComponent($("out").value) : "https://t.me/";
+    $("resetEdit").hidden = !(dirty || summaryMode);
+  }
+  $("out").addEventListener("input", () => { dirty = true; updateButtons(); });
+  $("resetEdit").addEventListener("click", render);
 
   function setSeg(groupId, value) {
     state[groupId] = value;
@@ -260,30 +460,27 @@
     applyLayout(); render();
     (state.mode === "stock" ? $("sName") : $("quick")).focus();
   });
-  ["sName", "sStrike", "sEntry", "sSL", "sT1", "sT2", "sT3"].forEach(id => $(id).addEventListener("input", render));
+  ["sName", "sStrike", "sEntry", "sSL", "sT1", "sT2", "sT3", "entry", "time"].forEach(id => $(id).addEventListener("input", render));
+  $("nowBtn").addEventListener("click", () => { $("time").value = nowIST(); render(); });
 
-  // Enter dabane par post bhejo (sirf post wale khano mein, settings mein nahi)
+  // Enter dabane par post bhejo (sirf post wale khano mein)
   document.addEventListener("keydown", e => {
     if (e.key !== "Enter" || !e.target.classList || !e.target.classList.contains("go")) return;
     e.preventDefault();
     if (!$("pinModal").hidden) return;
-    if (buildPost()) $("sendBtn").click();
+    if (canSend()) $("sendBtn").click();
   });
 
-  // Strike se index pehchano
   function indexFromStrike(s) {
     if (s >= 10000 && s < 40000) return "NIFTY";
     if (s >= 60000 && s < 120000) return "SENSEX";
     return null;
   }
-
   $("strike").addEventListener("input", () => {
     const idx = indexFromStrike(Number($("strike").value));
     if (idx) setSeg("index", idx);
     render();
   });
-  ["entry", "time"].forEach(id => $(id).addEventListener("input", render));
-  $("nowBtn").addEventListener("click", () => { $("time").value = nowIST(); render(); });
 
   // "Nifty 25800 CE 120", "sensex 84800 pe 340", "25800ce above 150"
   $("quick").addEventListener("input", () => {
@@ -307,196 +504,23 @@
     render();
   });
 
-  const fmt = n => Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, "");
-
-  // ---- Stock post: entry, SL, targets khud bharo ----
-  let stockErr = "";
-  function buildStockPost() {
-    stockErr = "";
-    const num = id => { const v = $(id).value.trim(); return v === "" ? null : parseFloat(v); };
-    const name = $("sName").value.trim().toUpperCase();
-    const isOpt = state.sSeg !== "EQ";
-    const strike = $("sStrike").value.trim();
-    const entry = num("sEntry"), sl = num("sSL");
-    const tg = [num("sT1"), num("sT2"), num("sT3")];
-    const time = $("time").value.trim() || nowIST();
-
-    const miss = [];
-    if (!name) miss.push("stock naam"); if (isOpt && !strike) miss.push("strike");
-    if (entry === null) miss.push("entry"); if (sl === null) miss.push("SL"); if (tg[0] === null) miss.push("T1");
-    if (miss.length) { stockErr = "Bharo: " + miss.join(", "); return null; }
-    if ([entry, sl, ...tg].some(v => v !== null && (isNaN(v) || v <= 0))) { stockErr = "Sirf number daalein."; return null; }
-    if (tg[1] === null && tg[2] !== null) { stockErr = "T3 se pehle T2 bharo."; return null; }
-
-    // Buy (aur har option): SL < Entry < T1 < T2 < T3. Sell: ulta.
-    const up = isOpt || state.sSide === "BUY";
-    const targets = tg.filter(v => v !== null);
-    const chain = [sl, entry, ...targets];
-    const okOrder = chain.every((v, i) => i === 0 || (up ? v > chain[i - 1] : v < chain[i - 1]));
-    if (!okOrder) {
-      stockErr = up ? "Check karo: SL < Entry < T1 < T2 < T3 hona chahiye." : "Sell mein: SL > Entry > T1 > T2 > T3 hona chahiye.";
-      return null;
-    }
-
-    const label = isOpt ? `${name} ${strike} ${state.sSeg}` : name;
-    const E = fmt(entry);
-    const entryLine = isOpt ? `🔹 Entry: ₹${E}` : (up ? `🔹 Buy above: ₹${E}` : `🔹 Sell below: ₹${E}`);
-    const pts = v => fmt(Math.round(Math.abs(v - entry) * 100) / 100);
-
-    switch (state.type) {
-      case "new":
-        return `💹 ${label} | ${state.sTerm} | STUDY
-⏰ ${time}
-
-${entryLine}
-
-${targets.map((v, i) => `🎯T${i + 1} ₹${fmt(v)}`).join("\n")}
-
-🛑 SL: ₹${fmt(sl)}
-🔄 T1 ke baad SL cost (₹${E}) par
-
-📌 Avoid chasing momentum.
-⚠️Educational purpose only.
-Not a buy/sell recommendation`;
-
-      case "t1": case "t2": case "t3": {
-        const n = Number(state.type[1]), tgt = tg[n - 1];
-        if (tgt === null) { stockErr = `T${n} ka price bharo.`; return null; }
-        const head = n === targets.length && n > 1 ? "ALL TARGETS DONE" : `T${n} DONE`;
-        const slLine = n === 1 && targets.length > 1 ? `\n🔄 SL ab cost (₹${E}) par\n` : "";
-        return `✅ ${label} | ${head}
-
-${entryLine}
-🎯 T${n} ₹${fmt(tgt)} achieved (+${pts(tgt)} pts)
-⏰ ${time}
-${slLine}
-⚠️Educational purpose only.`;
-      }
-
-      case "sl":
-        return `❌ ${label} | SL HIT
-
-${entryLine}
-🛑 SL ₹${fmt(sl)} hit
-⏰ ${time}
-
-📌 Discipline > Prediction. Next level ka wait.
-
-⚠️Educational purpose only.`;
-
-      case "slcost":
-        return `⚪ ${label} | SL HIT AT COST
-
-${entryLine}
-🛑 No loss
-⏰ ${time}
-
-📌 Discipline > Prediction. Next level ka wait.
-
-⚠️Educational purpose only.`;
-    }
-  }
-
-  function buildPost() {
-    if (state.mode === "stock") return buildStockPost();
-    const strike = $("strike").value.trim();
-    const entry = parseFloat($("entry").value);
-    const time = $("time").value.trim() || nowIST();
-    if (!strike || isNaN(entry)) return null;
-
-    const isNifty = state.index === "NIFTY";
-    const title = isNifty ? `📊 NIFTY ${strike} ${state.opt}` : `📈SENSEX ${strike} ${state.opt}`;
-    const name = `${state.index} ${strike} ${state.opt}`;
-    const t1 = entry + 30, t2 = entry + 60, t3 = entry + 90;
-    const risk = entry - (isNifty ? 30 : 50);
-    const E = fmt(entry);
-
-    switch (state.type) {
-      case "new":
-        return `${title} | STUDY
-⏰ ${time}
-
-🔹 Entry: ₹${E}
-
-🎯T1 ₹${fmt(t1)}
-🎯T2 ₹${fmt(t2)}
-🎯T3 ₹${fmt(t3)}
-
-🛑 Risk: ₹${fmt(risk)} wait for level
-🔄 T1 ke baad SL cost (₹${E}) par
-
-📌 Avoid chasing momentum.
-⚠️Educational purpose only.
-Not a buy/sell recommendation`;
-
-      case "t1": case "t2": case "t3": {
-        const n = Number(state.type[1]);
-        const tgt = [t1, t2, t3][n - 1];
-        const head = n === 3 ? "ALL TARGETS DONE" : `T${n} DONE`;
-        const slLine = n === 1 ? `\n🔄 SL ab cost (₹${E}) par\n` : "";
-        return `✅ ${name} | ${head}
-
-🔹 Entry: ₹${E}
-🎯 T${n} ₹${fmt(tgt)} achieved (+${n * 30} pts)
-⏰ ${time}
-${slLine}
-⚠️Educational purpose only.`;
-      }
-
-      case "sl":
-        return `❌ ${name} | SL HIT
-
-🔹 Entry: ₹${E}
-🛑 Risk ₹${fmt(risk)} hit
-⏰ ${time}
-
-📌 Discipline > Prediction. Next level ka wait.
-
-⚠️Educational purpose only.`;
-
-      case "slcost":
-        return `⚪ ${name} | SL HIT AT COST
-
-🔹 Entry: ₹${E}
-🛑 No loss
-⏰ ${time}
-
-📌 Discipline > Prediction. Next level ka wait.
-
-⚠️Educational purpose only.`;
-    }
-  }
-
-  function render() {
-    const post = buildPost();
-    $("out").textContent = post || (state.mode === "stock"
-      ? "Stock naam, Entry, SL aur T1 bharo, post yahan dikhegi."
-      : "Strike aur Entry daalo, post yahan dikhegi.");
-    const anyStock = ["sName", "sEntry", "sSL", "sT1"].some(id => $(id).value.trim());
-    showHint("stockHint", state.mode === "stock" && anyStock ? stockErr : "", "err");
-    $("copyBtn").disabled = !post;
-    $("sendBtn").disabled = !post;
-    $("tgBtn").href = post ? "https://t.me/share/url?url=" + encodeURIComponent(post) : "https://t.me/";
-  }
-
   $("copyBtn").addEventListener("click", async () => {
-    const post = buildPost(); if (!post) return;
+    const post = $("out").value; if (!canSend()) return;
     try { await navigator.clipboard.writeText(post); }
     catch {
       const ta = document.createElement("textarea"); ta.value = post; document.body.appendChild(ta);
       ta.select(); document.execCommand("copy"); ta.remove();
     }
-    const t = $("toast"); t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 1200);
+    toast("Copied ✓");
   });
 
-  // ---- Bot settings (sirf is browser ke localStorage mein; token PIN se encrypt) ----
+  // ================= Bot settings (token PIN se encrypt) =================
   const KEY_T = "tg_bot_token";          // purana, bina lock wala token (sirf upgrade ke liye)
   const KEY_ENC = "tg_bot_token_enc";    // PIN se encrypt kiya token
   const KEY_C = "tg_chat_id", KEY_SEL = "tg_selected", KEY_FAIL = "tg_pin_fail";
   const UNLOCK_MS = 15 * 60 * 1000;      // PIN ke baad 15 minute tak dobara nahi poochega
   let unlocked = null;                   // { token, until } sirf memory mein
 
-  // "https://t.me/name", "t.me/name", "name" ya "@name" -> "@name"; "-100..." ID waisa hi
   function normChat(x) {
     x = x.trim().replace(/^https?:\/\//i, "").replace(/^(www\.)?(t\.me|telegram\.me|telegram\.dog)\//i, "@")
          .replace(/[/?#].*$/, "");
@@ -508,9 +532,6 @@ ${slLine}
   const hasEnc = () => !!localStorage.getItem(KEY_ENC);
   const hasLegacy = () => !!localStorage.getItem(KEY_T);
 
-  function showHint(id, msg, cls) { const h = $(id); h.className = "hint" + (cls ? " " + cls : ""); h.textContent = msg; }
-
-  // ---- Crypto: PBKDF2 (PIN) -> AES-GCM ----
   const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
   const unb64 = s => Uint8Array.from(atob(s), ch => ch.charCodeAt(0));
   async function pinKey(pin, salt) {
@@ -523,15 +544,13 @@ ${slLine}
     const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await pinKey(pin, salt), new TextEncoder().encode(token));
     return JSON.stringify({ s: b64(salt), iv: b64(iv), ct: b64(ct) });
   }
-  async function decryptToken(pin) {   // galat PIN par null
+  async function decryptToken(pin) {
     try {
       const e = JSON.parse(localStorage.getItem(KEY_ENC));
       const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(e.iv) }, await pinKey(pin, unb64(e.s)), unb64(e.ct));
       return new TextDecoder().decode(pt);
     } catch { return null; }
   }
-
-  // Galat PIN par rukawat: 5 baar galat -> 1 min, phir har baar double
   function lockLeft() {
     const f = JSON.parse(localStorage.getItem(KEY_FAIL) || '{"n":0,"until":0}');
     return Math.max(0, f.until - Date.now());
@@ -543,7 +562,6 @@ ${slLine}
   }
   const pinOk = () => localStorage.removeItem(KEY_FAIL);
 
-  // Button hamesha saare saved channels par bhejta hai
   function updateSendLabel() {
     const n = getChats().length;
     $("sendBtn").textContent = n > 1 ? `🚀 Send to ${n === 2 ? "dono" : n} channels` : "🚀 Send to channel";
@@ -554,7 +572,7 @@ ${slLine}
     $("botToken").value = ""; $("pin1").value = ""; $("pin2").value = "";
     $("botToken").placeholder = hasEnc() ? "🔒 Saved. Badalna ho tabhi naya daalein" : "123456789:ABC...";
     $("chatId").value = chats.join("\n");
-    localStorage.removeItem(KEY_SEL); // purani tick-box choice ab use nahi hoti
+    localStorage.removeItem(KEY_SEL);
     updateSendLabel();
     if (hasLegacy() && !hasEnc()) {
       showHint("sendHint", "🔒 Naya: token par PIN lagayein. ⚙️ Bot settings mein PIN daalkar Save dabayein.", "err");
@@ -574,7 +592,6 @@ ${slLine}
     const bad = chats.filter(c => !/^(@\w{4,}|-?\d+)$/.test(c));
     if (bad.length) return showHint("setHint", "Yeh channel sahi format mein nahi: " + bad.join(", "), "err");
 
-    // Token kahan se: naya daala / purana bina lock wala / pehle se lock wala (PIN se kholo)
     let token = newToken, newLock = true;
     if (!token && hasLegacy()) token = localStorage.getItem(KEY_T);
     else if (!token && hasEnc()) {
@@ -589,10 +606,10 @@ ${slLine}
 
     showHint("setHint", "Check kar raha hoon...");
     try {
-      const me = await (await fetch(`https://api.telegram.org/bot${token}/getMe`)).json();
+      const me = await tg(token, "getMe", {});
       if (!me.ok) return showHint("setHint", "Token galat hai: " + (me.description || ""), "err");
       if (newLock) localStorage.setItem(KEY_ENC, await encryptToken(token, pin));
-      localStorage.removeItem(KEY_T);   // bina lock wala token mita do
+      localStorage.removeItem(KEY_T);
       localStorage.setItem(KEY_C, chats.join("\n"));
       pinOk(); unlocked = null;
       loadCfg();
@@ -607,15 +624,16 @@ ${slLine}
     showHint("setHint", "Token aur channels is browser se hata diye.", "ok");
   });
 
-  // ---- PIN modal (yahi bhejne se pehle confirm bhi hai) ----
-  function askPin(preview, needPin) {
+  // ---- PIN / confirm modal ----
+  function askPin(preview, needPin, title, okLabel) {
     return new Promise(resolve => {
       const m = $("pinModal"), inp = $("pinInput");
-      $("pinTitle").textContent = needPin ? "🔒 PIN daalkar bhejein" : "Yeh post bhejni hai?";
+      $("pinTitle").textContent = title || (needPin ? "🔒 PIN daalkar bhejein" : "Yeh post bhejni hai?");
+      $("pinOk").textContent = okLabel || "🚀 Bhejo";
       $("pinPreview").textContent = preview;
       inp.value = ""; inp.style.display = needPin ? "" : "none";
-      showHint("pinHint", "");
-      m.hidden = false; (needPin ? inp : $("pinOk")).focus();   // Enter se hi Bhejo
+      showHint("pinHint", needPin && title ? "🔒 PIN daalein" : "");
+      m.hidden = false; (needPin ? inp : $("pinOk")).focus();
       const close = val => { m.hidden = true; $("pinOk").onclick = $("pinCancel").onclick = inp.onkeydown = null; resolve(val); };
       $("pinOk").onclick = async () => {
         if (!needPin) return close(unlocked.token);
@@ -629,14 +647,216 @@ ${slLine}
       inp.onkeydown = e => { if (e.key === "Enter") $("pinOk").click(); };
     });
   }
+  function ready(hintId) {
+    if (hasEnc() && getChats().length) return true;
+    $("settings").open = true;
+    showHint(hintId, "Pehle ⚙️ Bot settings mein token, PIN aur channel save karein.", "err");
+    return false;
+  }
+  const getToken = (preview, title, okLabel) =>
+    askPin(preview, !(unlocked && unlocked.until > Date.now()), title, okLabel);
 
+  // ================= Telegram =================
+  async function tg(token, method, body) {
+    const r = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+    });
+    return r.json();
+  }
   function friendlyError(msg) {
-    if (/not enough rights|administrator|member of the channel/i.test(msg)) return "bot Admin nahi hai ya Post permission nahi";
+    if (/not enough rights|administrator|member of the channel|have no rights/i.test(msg)) return "bot Admin nahi hai ya permission nahi";
     if (/chat not found/i.test(msg)) return "channel nahi mila";
+    if (/message can't be deleted/i.test(msg)) return "48 ghante se purani post bot delete nahi kar sakta";
+    if (/message to edit not found|message to delete not found/i.test(msg)) return "post channel mein nahi mili (shayad pehle hi hata di)";
+    if (/can't parse entities/i.test(msg)) return "formatting gadbad; ✍️ wording mein bold band karke try karein";
     return msg;
   }
+  // Bold: pehli line (heading) aur 🎯 wali lines; baaki waisa hi
+  function toHTML(text) {
+    const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const lines = text.split("\n"), first = lines.findIndex(l => l.trim());
+    return lines.map((l, i) => l.trim() && (i === first || l.trim().startsWith("🎯")) ? `<b>${esc(l)}</b>` : esc(l)).join("\n");
+  }
+  const payload = text => getW().bold ? { text: toHTML(text), parse_mode: "HTML" } : { text };
 
-  // Post bhejne ke baad: number/naam wale khane khaali, time abhi ka, cursor pehle khane mein
+  async function broadcast(token, text, { replyTo, pin, chats } = {}) {
+    const res = { done: [], failed: [], msgs: {}, pinFail: [] };
+    for (const ch of chats || getChats()) {
+      try {
+        const body = { chat_id: ch, ...payload(text) };
+        if (replyTo && replyTo[ch]) body.reply_parameters = { message_id: replyTo[ch], allow_sending_without_reply: true };
+        const r = await tg(token, "sendMessage", body);
+        if (!r.ok) { res.failed.push(`${ch}: ${friendlyError(r.description || "Error")}`); continue; }
+        res.done.push(ch); res.msgs[ch] = r.result.message_id;
+        if (pin) {
+          const p = await tg(token, "pinChatMessage", { chat_id: ch, message_id: r.result.message_id, disable_notification: true }).catch(() => ({ ok: false }));
+          if (!p.ok) res.pinFail.push(ch);
+        }
+      } catch { res.failed.push(`${ch}: internet ya Telegram se connect nahi hua`); }
+    }
+    return res;
+  }
+  function resultText(res, verb = "chali gayi") {
+    let msg = res.done.length ? `✓ ${res.done.join(", ")} par ${verb} (${nowIST()})` : "";
+    if (res.pinFail && res.pinFail.length) msg += `\n📌 Pin nahi hua: ${res.pinFail.join(", ")} (bot ko "Edit/Pin Messages" permission chahiye)`;
+    if (res.failed.length) msg += (msg ? "\n" : "") + "❌ " + res.failed.join("\n❌ ");
+    return msg.trim();
+  }
+
+  // ================= Bheji hui calls (log) =================
+  const KEY_LOG = "tg_sent";
+  function loadLog() { try { return JSON.parse(localStorage.getItem(KEY_LOG) || "[]"); } catch { return []; } }
+  function saveLog(log) {
+    const weekAgo = Date.now() - 7 * 864e5;
+    localStorage.setItem(KEY_LOG, JSON.stringify(log.filter(r => r.at > weekAgo).slice(0, 100)));
+  }
+  const callKey = c => c.kind === "option" ? `O|${c.index}|${c.strike}|${c.opt}|${c.entry}` : `S|${c.name}|${c.seg}|${c.strike}|${c.entry}`;
+  function addRecord(call, text, msgs) {
+    const log = loadLog();
+    log.unshift({ id: Date.now().toString(36), at: Date.now(), day: todayIST(), call, text, msgs, hit: 0, sl: false, cost: false, ups: [] });
+    saveLog(log);
+  }
+  function findRecord(call) {
+    const k = callKey(call);
+    return loadLog().find(r => r.day === todayIST() && callKey(r.call) === k && !r.sl && !r.cost) || null;
+  }
+  function markRecord(id, type, msgs) {
+    const log = loadLog(), r = log.find(x => x.id === id); if (!r) return;
+    if (type === "sl") r.sl = true; else if (type === "slcost") r.cost = true;
+    else r.hit = Math.max(r.hit, Number(type[1]));
+    r.ups.push({ type, msgs });
+    saveLog(log);
+  }
+  function statusOf(r) {
+    if (r.sl) return { icon: "❌", text: "SL hit" };
+    if (r.cost) return { icon: "⚪", text: r.hit ? `T${r.hit} ke baad cost par band` : "SL at cost" };
+    if (r.hit) {
+      const all = r.hit === derive(r.call).targets.length && r.hit > 1;
+      return { icon: "✅", text: all ? "All targets done" : `T${r.hit} done`, open: !all };
+    }
+    return { icon: "⏳", text: "Open", open: true };
+  }
+
+  function renderLog() {
+    const box = $("log"); box.innerHTML = "";
+    const log = loadLog().slice(0, 30);
+    if (!log.length) { box.innerHTML = '<div class="rules">Abhi koi call nahi bheji. New call bhejte hi yahan aa jayegi.</div>'; return; }
+    for (const r of log) {
+      const d = derive(r.call), st = statusOf(r), closed = r.sl || r.cost || !st.open;
+      const it = document.createElement("div"); it.className = "item";
+      const top = document.createElement("div"); top.className = "top";
+      const name = document.createElement("span");
+      name.textContent = d.label + (r.call.kind === "stock" ? ` · ${r.call.term === "POSITIONAL" ? "Positional" : "Intraday"}` : "");
+      const s = document.createElement("span"); s.textContent = `${st.icon} ${st.text}`;
+      top.append(name, s);
+      const meta = document.createElement("div"); meta.className = "meta";
+      const when = new Date(r.at).toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" });
+      meta.textContent = `Entry ₹${d.E} · ${r.day === todayIST() ? "Aaj" : r.day} ${when} · ${Object.keys(r.msgs).length} channel`;
+      const mini = document.createElement("div"); mini.className = "mini";
+      const btn = (txt, cls, dis, fn) => { const b = document.createElement("button"); b.textContent = txt; b.className = cls; b.disabled = dis; b.onclick = fn; mini.append(b); };
+      d.targets.forEach((_, i) => {
+        const n = i + 1, done = n <= r.hit;
+        btn(done ? `T${n} ✓` : `T${n} ✅`, "t" + (done ? " done" : ""), closed || done, () => sendUpdate(r.id, "t" + n));
+      });
+      btn("SL ❌", "s", closed, () => sendUpdate(r.id, "sl"));
+      btn("Cost ⚪", "", closed, () => sendUpdate(r.id, "slcost"));
+      btn("✏️", "", false, () => editRecord(r.id));
+      btn("🗑", "", false, () => deleteRecord(r.id));
+      it.append(top, meta, mini); box.append(it);
+    }
+  }
+
+  let sending = false;
+  async function sendUpdate(id, type) {
+    if (sending || !ready("logHint")) return;
+    const r = loadLog().find(x => x.id === id); if (!r) return;
+    const text = buildFromCall(r.call, type, nowIST());
+    if (typeof text !== "string") return showHint("logHint", text.err, "err");
+    const token = await getToken(`↪️ Reply: ${derive(r.call).label}\n➡️ ${getChats().join(", ")}\n\n${text}`);
+    if (!token) return;
+    sending = true; showHint("logHint", "Bhej raha hoon...");
+    const res = await broadcast(token, text, { replyTo: r.msgs });
+    if (res.done.length) markRecord(id, type, res.msgs);
+    showHint("logHint", resultText(res), res.failed.length ? "err" : "ok");
+    sending = false; renderLog(); updateButtons();
+  }
+
+  // ---- Edit / Delete bheji hui post ----
+  function editRecord(id) {
+    const r = loadLog().find(x => x.id === id); if (!r) return;
+    $("editText").value = r.text; showHint("editHint", "");
+    $("editModal").hidden = false; $("editText").focus();
+    $("editCancel").onclick = () => { $("editModal").hidden = true; };
+    $("editSave").onclick = async () => {
+      const text = $("editText").value.trim(); if (!text) return showHint("editHint", "Post khaali nahi ho sakti.", "err");
+      if (!ready("editHint")) return;
+      $("editModal").hidden = true;
+      const token = await getToken(text, "Channels mein post badal dein?", "✏️ Badlo");
+      if (!token) return;
+      const res = { done: [], failed: [] };
+      for (const [ch, mid] of Object.entries(r.msgs)) {
+        try {
+          const x = await tg(token, "editMessageText", { chat_id: ch, message_id: mid, ...payload(text) });
+          if (x.ok || /not modified/i.test(x.description || "")) res.done.push(ch);
+          else res.failed.push(`${ch}: ${friendlyError(x.description || "Error")}`);
+        } catch { res.failed.push(`${ch}: internet ya Telegram se connect nahi hua`); }
+      }
+      if (res.done.length) { const log = loadLog(), rr = log.find(x => x.id === id); if (rr) { rr.text = text; saveLog(log); } }
+      showHint("logHint", resultText(res, "badal gayi"), res.failed.length ? "err" : "ok");
+      renderLog();
+    };
+  }
+
+  async function deleteRecord(id) {
+    const r = loadLog().find(x => x.id === id); if (!r) return;
+    if (!ready("logHint")) return;
+    const token = await getToken(r.text, "🗑 Yeh call (aur uske updates) channels se delete karni hai?", "🗑 Delete");
+    if (!token) return;
+    const res = { done: [], failed: [] };
+    const all = [r.msgs, ...r.ups.map(u => u.msgs)];
+    for (const ch of Object.keys(r.msgs)) {
+      let ok = true, why = "";
+      for (const m of all) {
+        if (!m[ch]) continue;
+        try {
+          const x = await tg(token, "deleteMessage", { chat_id: ch, message_id: m[ch] });
+          if (!x.ok && !/not found/i.test(x.description || "")) { ok = false; why = friendlyError(x.description || "Error"); }
+        } catch { ok = false; why = "internet ya Telegram se connect nahi hua"; }
+      }
+      ok ? res.done.push(ch) : res.failed.push(`${ch}: ${why}`);
+    }
+    if (!res.failed.length) saveLog(loadLog().filter(x => x.id !== id));
+    showHint("logHint", resultText(res, "se delete ho gayi"), res.failed.length ? "err" : "ok");
+    renderLog();
+  }
+
+  // ---- Aaj ka summary ----
+  $("summaryBtn").addEventListener("click", () => {
+    const recs = loadLog().filter(r => r.day === todayIST()).reverse();
+    if (!recs.length) return showHint("logHint", "Aaj koi call nahi bheji, summary nahi ban sakti.", "err");
+    const W = getW(), count = { t: 0, sl: 0, cost: 0, open: 0 };
+    const lines = recs.map(r => {
+      const d = derive(r.call);
+      if (r.sl) { count.sl++; return `❌ ${d.label}: SL hit`; }
+      if (r.hit) {
+        if (r.cost) { count.t++; return `✅ ${d.label}: T${r.hit} (+${fmt(Math.round(Math.abs(d.targets[r.hit - 1] - r.call.entry) * 100) / 100)} pts), baaki cost par`; }
+        count.t++;
+        const pts = fmt(Math.round(Math.abs(d.targets[r.hit - 1] - r.call.entry) * 100) / 100);
+        const all = r.hit === d.targets.length && r.hit > 1;
+        return `✅ ${d.label}: ${all ? "All targets" : "T" + r.hit} (+${pts} pts)`;
+      }
+      if (r.cost) { count.cost++; return `⚪ ${d.label}: SL at cost (no loss)`; }
+      count.open++; return `⏳ ${d.label}: open`;
+    });
+    const date = new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
+    const tally = [`✅ Target: ${count.t}`, `❌ SL: ${count.sl}`, count.cost ? `⚪ Cost: ${count.cost}` : null, count.open ? `⏳ Open: ${count.open}` : null].filter(Boolean).join(" | ");
+    $("out").value = finish([`📊 AAJ KA SUMMARY | ${date}`, `⏰ ${nowIST()}`, "", ...lines, "", tally, "", wl(W, "edu")], W);
+    summaryMode = true; dirty = false; updateButtons();
+    showHint("logHint", "Summary preview mein aa gayi. Chahein toh badlo, phir Send dabao.");
+    $("out").scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+
+  // ================= Main Send =================
   function clearForm() {
     const ids = state.mode === "stock"
       ? ["sName", "sStrike", "sEntry", "sSL", "sT1", "sT2", "sT3"]
@@ -648,38 +868,33 @@ ${slLine}
     (state.mode === "stock" ? $("sName") : $("quick")).focus();
   }
 
-  let sending = false;
   $("sendBtn").addEventListener("click", async () => {
-    const post = buildPost(); if (!post || sending) return;
-    const targets = getChats();
-    if (!hasEnc() || !targets.length) { $("settings").open = true; return showHint("sendHint", "Pehle ⚙️ Bot settings mein token, PIN aur channel save karein.", "err"); }
-    const stillOpen = unlocked && unlocked.until > Date.now();
-    const token = await askPin(`➡️ ${targets.join(", ")}\n\n${post}`, !stillOpen);
+    if (!canSend() || sending || !ready("sendHint")) return;
+    const text = $("out").value.trim();
+    const kind = summaryMode ? "summary" : state.type === "new" ? "new" : "update";
+    const call = kind === "summary" ? null : (formCall().call || null);
+    const rec = kind === "update" && call ? findRecord(call) : null;
+    const token = await getToken(`${rec ? "↪️ Reply: " + derive(rec.call).label + "\n" : ""}➡️ ${getChats().join(", ")}\n\n${text}`);
     if (!token) return;
-    sending = true; $("sendBtn").disabled = true; showHint("sendHint", "Bhej raha hoon...");
-    const done = [], failed = [];
-    for (const ch of targets) {
-      try {
-        const r = await (await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chat_id: ch, text: post })
-        })).json();
-        if (r.ok) done.push(ch); else failed.push(`${ch}: ${friendlyError(r.description || "Error")}`);
-      } catch { failed.push(`${ch}: internet ya Telegram se connect nahi hua`); }
+    sending = true; updateButtons(); showHint("sendHint", "Bhej raha hoon...");
+    const res = await broadcast(token, text, { replyTo: rec && rec.msgs, pin: kind === "new" && call && getW().pin });
+    if (res.done.length) {
+      if (kind === "new" && call) addRecord(call, text, res.msgs);
+      if (kind === "update" && rec) markRecord(rec.id, state.type, res.msgs);
     }
-    let msg = done.length ? `✓ ${done.join(", ")} par chali gayi (${nowIST()})` : "";
-    if (failed.length) msg += (msg ? "\n" : "") + "❌ " + failed.join("\n❌ ");
-    showHint("sendHint", msg, failed.length ? "err" : "ok");
-    $("sendHint").style.whiteSpace = "pre-line";
+    showHint("sendHint", resultText(res), res.failed.length ? "err" : "ok");
     sending = false;
-    if (!failed.length) clearForm();   // sab channel par chali gayi -> khane khaali
-    $("sendBtn").disabled = !buildPost();
+    if (!res.failed.length) { if (kind === "summary") render(); else clearForm(); }
+    renderLog(); updateButtons();
   });
 
+  // ================= Start =================
   $("time").value = nowIST();
   setSeg("mode", localStorage.getItem("tg_mode") === "stock" ? "stock" : "option");
+  loadW();
   applyLayout();
   render();
+  renderLog();
 
   // ---- App (PWA): offline + install button ----
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
