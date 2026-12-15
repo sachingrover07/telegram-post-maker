@@ -242,6 +242,10 @@
     <div style="margin-top:10px"><label for="wDisc">SL hit wali line</label><input id="wDisc" class="w" data-k="disc"></div>
     <div style="margin-top:10px"><label for="wFooter">Sabse neeche (khaali = kuch nahi)</label>
       <input id="wFooter" class="w" data-k="footer" placeholder="Jaise: 👉 Join: t.me/stockmarketguruji07"></div>
+    <div style="margin-top:14px;font-weight:600;font-size:14px">🔗 Har channel ka apna join link</div>
+    <div class="rules">Har post ke neeche us channel ki apni line lagegi (preview mein nahi dikhti).</div>
+    <div id="chFooters"></div>
+    <div class="actions"><button class="btn alt small" id="autoJoin">🔗 Apne aap bharo</button></div>
     <label class="check"><input type="checkbox" id="wBold" class="w" data-k="bold"> Heading aur targets <b>bold</b> (bot se bhejne par)</label>
     <label class="check"><input type="checkbox" id="wPin" class="w" data-k="pin"> New call channel mein apne aap pin karo</label>
     <div class="actions"><button class="btn alt small" id="wReset">↺ Default wording</button></div>
@@ -341,7 +345,34 @@
     const W = getW(); W[el.dataset.k] = el.type === "checkbox" ? el.checked : el.value;
     localStorage.setItem(KEY_W, JSON.stringify(W)); render();
   }));
-  $("wReset").addEventListener("click", () => { localStorage.removeItem(KEY_W); loadW(); render(); toast("Default wording wapas"); });
+  $("wReset").addEventListener("click", () => {
+    const keep = getW().footers;   // channel links default se nahi hatenge
+    localStorage.setItem(KEY_W, JSON.stringify({ footers: keep || {} })); loadW(); render(); toast("Default wording wapas");
+  });
+
+  // ---- Har channel ki apni join line ----
+  function saveFooter(ch, val) { const W = getW(); W.footers = { ...(W.footers || {}), [ch]: val }; localStorage.setItem(KEY_W, JSON.stringify(W)); }
+  function renderFooters() {
+    const box = $("chFooters"), f = getW().footers || {}, chats = getChats();
+    box.innerHTML = "";
+    if (!chats.length) { box.innerHTML = '<div class="hint">Pehle ⚙️ Bot settings mein channels save karein.</div>'; return; }
+    for (const ch of chats) {
+      const wrap = document.createElement("div"); wrap.style.marginTop = "10px";
+      const lab = document.createElement("label"); lab.textContent = `${ch} ke neeche`;
+      const inp = document.createElement("input"); inp.value = f[ch] || ""; inp.autocomplete = "off";
+      inp.placeholder = ch.startsWith("@") ? `👉 Join: https://t.me/${ch.slice(1)}` : "👉 Join: https://t.me/...";
+      inp.addEventListener("input", () => { saveFooter(ch, inp.value); updateButtons(); });
+      wrap.append(lab, inp); box.append(wrap);
+    }
+  }
+  $("autoJoin").addEventListener("click", () => {
+    for (const ch of getChats()) if (ch.startsWith("@")) saveFooter(ch, `👉 Join: https://t.me/${ch.slice(1)}`);
+    renderFooters(); updateButtons(); toast("Join links bhar diye");
+  });
+  function withFooter(text, ch) {
+    const f = ((getW().footers || {})[ch] || "").trim();
+    return f ? `${text}\n\n${f}` : text;
+  }
 
   // ================= Post banana =================
   // call = ek trade ka data; usi se new call aur saare update posts bante hain
@@ -619,7 +650,7 @@
     $("botToken").placeholder = hasEnc() ? "🔒 Saved. Badalna ho tabhi naya daalein" : "123456789:ABC...";
     $("chatId").value = chats.join("\n");
     localStorage.removeItem(KEY_SEL);
-    updateSendLabel();
+    updateSendLabel(); renderFooters();
     if (hasLegacy() && !hasEnc()) {
       showHint("sendHint", "🔒 Naya: token par PIN lagayein. ⚙️ Bot settings mein PIN daalkar Save dabayein.", "err");
       showHint("setHint", "Token pehle se saved hai. Bas PIN (do baar) daalkar Save dabayein.");
@@ -723,13 +754,14 @@
     const lines = text.split("\n"), first = lines.findIndex(l => l.trim());
     return lines.map((l, i) => l.trim() && (i === first || l.trim().startsWith("🎯")) ? `<b>${esc(l)}</b>` : esc(l)).join("\n");
   }
-  const payload = text => getW().bold ? { text: toHTML(text), parse_mode: "HTML" } : { text };
+  const payload = text => ({ ...(getW().bold ? { text: toHTML(text), parse_mode: "HTML" } : { text }),
+    link_preview_options: { is_disabled: true } });   // join link ka bada card na bane
 
   async function broadcast(token, text, { replyTo, pin, chats } = {}) {
     const res = { done: [], failed: [], msgs: {}, pinFail: [] };
     for (const ch of chats || getChats()) {
       try {
-        const body = { chat_id: ch, ...payload(text) };
+        const body = { chat_id: ch, ...payload(withFooter(text, ch)) };
         if (replyTo && replyTo[ch]) body.reply_parameters = { message_id: replyTo[ch], allow_sending_without_reply: true };
         const r = await tg(token, "sendMessage", body);
         if (!r.ok) { res.failed.push(`${ch}: ${friendlyError(r.description || "Error")}`); continue; }
@@ -843,7 +875,7 @@
       const res = { done: [], failed: [] };
       for (const [ch, mid] of Object.entries(r.msgs)) {
         try {
-          const x = await tg(token, "editMessageText", { chat_id: ch, message_id: mid, ...payload(text) });
+          const x = await tg(token, "editMessageText", { chat_id: ch, message_id: mid, ...payload(withFooter(text, ch)) });
           if (x.ok || /not modified/i.test(x.description || "")) res.done.push(ch);
           else res.failed.push(`${ch}: ${friendlyError(x.description || "Error")}`);
         } catch { res.failed.push(`${ch}: internet ya Telegram se connect nahi hua`); }
