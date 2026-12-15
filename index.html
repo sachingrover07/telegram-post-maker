@@ -111,6 +111,37 @@
   <div class="tabs" id="mode">
     <button data-v="option" class="on">📊 Option</button>
     <button data-v="stock">💹 Stock</button>
+    <button data-v="promo">📣 Promo</button>
+  </div>
+
+  <div class="card" id="promoCard" hidden>
+    <div style="font-weight:600">📣 Instagram + YouTube promotion</div>
+    <div class="rules" style="margin-top:4px">Har brand ki apni post. Ek baar set karo, yaad rahega. Roz bas 🚀 dabao.</div>
+    <label style="margin-top:10px">Kiski post</label>
+    <div class="seg" id="prBrand">
+      <button data-v="guruji" class="on">📈 Stock Market Guru Ji</button>
+      <button data-v="sp">🦁 SP Trader Punjabi</button>
+    </div>
+    <label for="prInsta" style="margin-top:10px">📸 Instagram link</label>
+    <input id="prInsta" class="pr" data-k="insta" inputmode="url" autocomplete="off" spellcheck="false" placeholder="khaali chalega">
+    <label for="prYt" style="margin-top:10px">▶️ YouTube link</label>
+    <input id="prYt" class="pr" data-k="yt" inputmode="url" autocomplete="off" spellcheck="false" placeholder="khaali chalega">
+    <label for="prText" style="margin-top:10px">Post (yahin badal sakte ho; {insta} aur {yt} ki jagah link apne aap lagega)</label>
+    <textarea id="prText" class="pr" data-k="text" rows="11" spellcheck="false"></textarea>
+    <label style="margin-top:12px">Kis channel par bhejna hai</label>
+    <div id="prChats"></div>
+    <label class="check"><input type="checkbox" id="prBtns" class="pr" data-k="btns"> Post ke neeche Follow / Subscribe buttons lagao</label>
+    <label class="check"><input type="checkbox" id="prPin" class="pr" data-k="pin"> Channel mein pin karo</label>
+    <label style="margin-top:12px">Preview</label>
+    <pre id="prPreview" style="white-space:pre-wrap;margin:6px 0 0;font-size:14px;max-height:40vh;overflow:auto"></pre>
+    <div id="prBtnPreview" style="display:flex;gap:6px;margin-top:6px"></div>
+    <div class="actions">
+      <button class="btn" id="prCopy">📋 Copy post</button>
+      <button class="btn alt small" id="prReset">Default</button>
+    </div>
+    <button class="btn send" id="prSendAll">🚀 Dono post bhejo (apne apne channel par)</button>
+    <button class="btn alt small" id="prSend" style="width:100%;margin-top:8px">Sirf yeh wali post bhejo</button>
+    <div class="hint" id="prHint"></div>
   </div>
 
   <div class="card" id="stockCard" hidden>
@@ -205,7 +236,7 @@
     <div class="rules" style="margin-top:6px">Strike par CE ya PE dabao, phir Entry daalkar Enter.</div>
   </div>
 
-  <div class="card">
+  <div class="card" id="typeCard">
     <div class="row" style="margin-top:0;margin-bottom:12px">
       <div><label for="time">Time (IST)</label><input id="time" class="go" placeholder="Auto: abhi ka time"></div>
       <div style="display:flex;align-items:flex-end"><button class="btn alt" id="nowBtn" style="width:100%">⏰ Auto time</button></div>
@@ -226,7 +257,7 @@
     </div>
   </div>
 
-  <div class="card">
+  <div class="card" id="outCard">
     <div class="head">
       <label for="out" style="margin:0">Preview (yahin badal bhi sakte ho)</label>
       <button class="linkbtn" id="resetEdit" hidden>↺ Original wapas</button>
@@ -256,6 +287,13 @@
   <div class="card">
     <div style="font-weight:600">🗳 Roz ka poll</div>
     <div class="rules" style="margin-top:4px">Ek baar likho, yaad rahega. Roz bas button dabao, poll dono channels par jayega.</div>
+    <label style="margin-top:10px">Kaunsa poll</label>
+    <div class="seg" id="pollPick">
+      <button data-v="market" class="on">📊 Market open</button>
+      <button data-v="day">🌟 Din kaisa raha</button>
+    </div>
+    <label for="pollIntro" style="margin-top:10px">Poll se pehle message (khaali = sirf poll jayega)</label>
+    <textarea id="pollIntro" rows="5" maxlength="2000"></textarea>
     <label for="pollQ" style="margin-top:10px">Sawaal</label>
     <input id="pollQ" autocomplete="off" maxlength="300">
     <label for="pollOpts" style="margin-top:10px">Options (har line mein ek, 2 se 10)</label>
@@ -596,8 +634,9 @@
 
   // ---- Option / Stock tab ----
   function applyLayout() {
-    const stock = state.mode === "stock";
-    $("optCard").hidden = stock; $("optRules").hidden = stock; $("stockCard").hidden = !stock;
+    const stock = state.mode === "stock", promo = state.mode === "promo";
+    $("optCard").hidden = stock || promo; $("optRules").hidden = stock || promo; $("stockCard").hidden = !stock;
+    $("promoCard").hidden = !promo; $("typeCard").hidden = promo; $("outCard").hidden = promo;
     const isOpt = state.sSeg !== "EQ";
     $("sSideBox").hidden = isOpt; $("sStrikeBox").hidden = !isOpt;
     $("sEntry").placeholder = isOpt ? "45" : "2450";
@@ -608,6 +647,7 @@
     const b = e.target.closest("button"); if (!b) return;
     setSeg("mode", b.dataset.v); localStorage.setItem("tg_mode", b.dataset.v);
     applyLayout(); render();
+    if (state.mode === "promo") { renderPromo(); return; }
     if (state.mode === "option") renderChain(true);
     (state.mode === "stock" ? $("sName") : $("quick")).focus();
   });
@@ -733,7 +773,7 @@
     $("botToken").placeholder = hasEnc() ? "🔒 Saved. Badalna ho tabhi naya daalein" : "123456789:ABC...";
     $("chatId").value = chats.join("\n");
     localStorage.removeItem(KEY_SEL);
-    updateSendLabel(); renderFooters();
+    updateSendLabel(); renderFooters(); if (typeof renderPromoChats === "function") renderPromoChats();
     if (hasLegacy() && !hasEnc()) {
       showHint("sendHint", "🔒 Naya: token par PIN lagayein. ⚙️ Bot settings mein PIN daalkar Save dabayein.", "err");
       showHint("setHint", "Token pehle se saved hai. Bas PIN (do baar) daalkar Save dabayein.");
@@ -1071,27 +1111,45 @@
     return { lines, tally };
   }
 
-  // ---- Roz ka poll ----
-  const KEY_POLL = "tg_poll";
-  const DEF_POLL = { q: "Today Market Open 📊", opts: "Will open on call\nWill open on put", multi: false };
-  function getPoll() { try { return { ...DEF_POLL, ...JSON.parse(localStorage.getItem(KEY_POLL) || "{}") }; } catch { return { ...DEF_POLL }; } }
-  function loadPoll() { const p = getPoll(); $("pollQ").value = p.q; $("pollOpts").value = p.opts; $("pollMulti").checked = !!p.multi; }
-  const savePoll = () => localStorage.setItem(KEY_POLL, JSON.stringify({ q: $("pollQ").value, opts: $("pollOpts").value, multi: $("pollMulti").checked }));
-  ["pollQ", "pollOpts"].forEach(id => $(id).addEventListener("input", savePoll));
+  // ---- Roz ka poll (do alag poll, har ek apna yaad rakhta hai) ----
+  const POLLS = {
+    market: { key: "tg_poll", def: { intro: "", q: "Today Market Open 📊", opts: "Will open on call\nWill open on put", multi: false } },
+    day: { key: "tg_poll_day", def: {
+      intro: "🌟 Aaj Aapka Din Kaisa Raha?\n\nChaliye dosto, aaj ka din kaisa raha? 😊\n❤️ Khush raho, positive raho!\n\nApna experience poll mein share karo 👇",
+      q: "📊 Aaj ka din kaisa raha?",
+      opts: "🔥 Bahut Badhiya!\n😊 Achha Raha\n😐 Normal Tha\n😔 Thoda Mushkil Raha\n💪 Kal Aur Behtar Hoga!", multi: false } }
+  };
+  let pollId = localStorage.getItem("tg_poll_pick") === "day" ? "day" : "market";
+  function getPoll() { const P = POLLS[pollId]; try { return { ...P.def, ...JSON.parse(localStorage.getItem(P.key) || "{}") }; } catch { return { ...P.def }; } }
+  function loadPoll() {
+    setSeg("pollPick", pollId);
+    const p = getPoll(); $("pollIntro").value = p.intro; $("pollQ").value = p.q; $("pollOpts").value = p.opts; $("pollMulti").checked = !!p.multi;
+  }
+  const savePoll = () => localStorage.setItem(POLLS[pollId].key, JSON.stringify({ intro: $("pollIntro").value, q: $("pollQ").value, opts: $("pollOpts").value, multi: $("pollMulti").checked }));
+  ["pollIntro", "pollQ", "pollOpts"].forEach(id => $(id).addEventListener("input", savePoll));
   $("pollMulti").addEventListener("change", savePoll);
-  $("pollReset").addEventListener("click", () => { localStorage.removeItem(KEY_POLL); loadPoll(); showHint("pollHint", ""); });
+  $("pollPick").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    pollId = b.dataset.v; localStorage.setItem("tg_poll_pick", pollId); showHint("pollHint", ""); loadPoll();
+  });
+  $("pollReset").addEventListener("click", () => { localStorage.removeItem(POLLS[pollId].key); loadPoll(); showHint("pollHint", ""); });
   $("pollBtn").addEventListener("click", async () => {
     if (sending || !ready("pollHint")) return;
-    const q = $("pollQ").value.trim(), opts = $("pollOpts").value.split("\n").map(s => s.trim()).filter(Boolean);
+    const intro = $("pollIntro").value.trim(), q = $("pollQ").value.trim(), opts = $("pollOpts").value.split("\n").map(s => s.trim()).filter(Boolean);
     if (!q) return showHint("pollHint", "Sawaal likho.", "err");
     if (opts.length < 2 || opts.length > 10) return showHint("pollHint", "Options 2 se 10 hone chahiye (har line mein ek).", "err");
     if (opts.some(o => o.length > 100)) return showHint("pollHint", "Har option 100 akshar se chhota rakho.", "err");
-    const token = await getToken(`🗳 POLL\n➡️ ${getChats().join(", ")}\n\n${q}\n${opts.map(o => "▫️ " + o).join("\n")}`, "🔒 PIN daalkar poll bhejein", "🗳 Bhejo");
+    if (q.length > 300) return showHint("pollHint", "Sawaal 300 akshar se chhota rakho.", "err");
+    const token = await getToken(`🗳 POLL\n➡️ ${getChats().join(", ")}\n\n${intro ? intro + "\n\n" : ""}${q}\n${opts.map(o => "▫️ " + o).join("\n")}`, "🔒 PIN daalkar poll bhejein", "🗳 Bhejo");
     if (!token) return;
     sending = true; showHint("pollHint", "Bhej raha hoon...");
     const res = { done: [], failed: [] };
     for (const ch of getChats()) {
       try {
+        if (intro) {
+          const m = await tg(token, "sendMessage", { chat_id: ch, ...payload(intro) });
+          if (!m.ok) { res.failed.push(`${ch}: ${friendlyError(m.description || "Error")}`); continue; }
+        }
         const r = await tg(token, "sendPoll", { chat_id: ch, question: q, options: opts.map(text => ({ text })),
           is_anonymous: true, allows_multiple_answers: $("pollMulti").checked });
         if (r.ok) res.done.push(ch); else res.failed.push(`${ch}: ${friendlyError(r.description || "Error")}`);
@@ -1100,6 +1158,126 @@
     sending = false;
     showHint("pollHint", resultText(res), res.failed.length ? "err" : "ok");
   });
+
+  // ---- Promo: Instagram + YouTube (har brand ki alag post) ----
+  const KEY_PR = "tg_promo2", KEY_PRB = "tg_promo_brand";
+  const DEF_PR = {
+    guruji: {
+      insta: "https://www.instagram.com/stockmarketguruji/",
+      yt: "https://www.youtube.com/@stockmarketguruji07",
+      text: "🔥 Stock Market Guru Ji se har jagah judiye!\n\n📸 Instagram par FOLLOW karein:\n👉 {insta}\n\n▶️ YouTube par SUBSCRIBE karein:\n👉 {yt}\n\n📊 Daily market update, option study aur trading ki seekh, sab ek jagah.\n🔔 Notification ON rakhein, koi update miss na ho!\n\n⚠️Educational purpose only.",
+      btns: true, pin: false
+    },
+    sp: {
+      insta: "https://www.instagram.com/sptraderpunjabi/",
+      yt: "https://www.youtube.com/@sptraderpunjabi",
+      text: "🔥 SP Trader Punjabi naal har jagah judo!\n\n📸 Instagram te FOLLOW karo:\n👉 {insta}\n\n▶️ YouTube te SUBSCRIBE karo:\n👉 {yt}\n\n📊 Trading di seekh, market update aur option study, sab Punjabi vich.\n🔔 Notification ON rakho, koi update miss na hove!\n\n⚠️Educational purpose only.",
+      btns: true, pin: false
+    }
+  };
+  let prBrand = localStorage.getItem(KEY_PRB) === "sp" ? "sp" : "guruji";
+  function allPromo() { try { return JSON.parse(localStorage.getItem(KEY_PR) || "{}"); } catch { return {}; } }
+  const getPromo = (b = prBrand) => ({ ...DEF_PR[b], ...(allPromo()[b] || {}) });
+  const BRAND_NAME = { guruji: "Stock Market Guru Ji", sp: "SP Trader Punjabi" };
+  function setPromo(P) { const all = allPromo(); all[prBrand] = P; localStorage.setItem(KEY_PR, JSON.stringify(all)); }
+  const fixUrl = u => { u = (u || "").trim(); return u && !/^https?:\/\//i.test(u) ? "https://" + u : u; };
+  // Link khaali ho toh uski line post se hata do
+  const promoText = P => P.text.split("\n").filter(l => !(/\{insta\}/.test(l) && !fixUrl(P.insta)) && !(/\{yt\}/.test(l) && !fixUrl(P.yt)))
+    .join("\n").replace(/\{insta\}/g, fixUrl(P.insta)).replace(/\{yt\}/g, fixUrl(P.yt)).replace(/\n{3,}/g, "\n\n").trim();
+  function promoButtons(P) {
+    const row = [];
+    if (fixUrl(P.insta)) row.push({ text: "📸 Instagram Follow", url: fixUrl(P.insta) });
+    if (fixUrl(P.yt)) row.push({ text: "▶️ YouTube Subscribe", url: fixUrl(P.yt) });
+    return row.length ? [row] : [];
+  }
+  function renderPromo() {
+    const P = getPromo();
+    $("prPreview").textContent = promoText(P);
+    const box = $("prBtnPreview"); box.innerHTML = "";
+    if (P.btns) for (const b of promoButtons(P).flat()) {
+      const a = document.createElement("a"); a.className = "btn alt small"; a.style.cssText = "flex:1;text-align:center;text-decoration:none";
+      a.href = b.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = b.text; box.append(a);
+    }
+  }
+  // Har brand apne chune hue channels par (pehli baar: saare)
+  // Pehli baar: naam mein "sp"/"punjab" wale channel SP ke, baaki Guru Ji ke
+  const guessBrand = ch => /sp|punjab/i.test(ch) ? "sp" : "guruji";
+  const promoChats = (P, b = prBrand) => { const all = getChats();
+    return Array.isArray(P.chats) ? all.filter(c => P.chats.includes(c)) : all.filter(c => guessBrand(c) === b); };
+  function renderPromoChats() {
+    const box = $("prChats"), all = getChats(), sel = promoChats(getPromo());
+    box.innerHTML = "";
+    if (!all.length) { box.innerHTML = '<div class="hint">Pehle ⚙️ Bot settings mein channels save karein.</div>'; return; }
+    for (const ch of all) {
+      const lab = document.createElement("label"); lab.className = "check";
+      const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = sel.includes(ch);
+      cb.addEventListener("change", () => {
+        const P = getPromo(), cur = new Set(promoChats(P));
+        cb.checked ? cur.add(ch) : cur.delete(ch);
+        P.chats = [...cur]; setPromo(P);
+      });
+      lab.append(cb, document.createTextNode(" " + ch)); box.append(lab);
+    }
+  }
+  function loadPromo() {
+    setSeg("prBrand", prBrand); renderPromoChats();
+    const P = getPromo();
+    document.querySelectorAll(".pr").forEach(el => { if (el.type === "checkbox") el.checked = !!P[el.dataset.k]; else el.value = P[el.dataset.k]; });
+    renderPromo();
+  }
+  $("prBrand").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    prBrand = b.dataset.v; localStorage.setItem(KEY_PRB, prBrand); showHint("prHint", ""); loadPromo();
+  });
+  document.querySelectorAll(".pr").forEach(el => el.addEventListener(el.type === "checkbox" ? "change" : "input", () => {
+    const P = getPromo(); P[el.dataset.k] = el.type === "checkbox" ? el.checked : el.value;
+    setPromo(P); renderPromo();
+  }));
+  $("prReset").addEventListener("click", () => {
+    const all = allPromo(); delete all[prBrand]; localStorage.setItem(KEY_PR, JSON.stringify(all));
+    loadPromo(); showHint("prHint", ""); toast("Default promo wapas");
+  });
+  $("prCopy").addEventListener("click", async () => {
+    const t = promoText(getPromo()); if (!t) return showHint("prHint", "Post khaali hai.", "err");
+    try { await navigator.clipboard.writeText(t); }
+    catch { const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+    toast("Copied ✓");
+  });
+  const promoPreview = (b, P, text, btns, chats) => `📣 ${BRAND_NAME[b]}\n➡️ ${chats.join(", ")}\n\n${text}` +
+    (btns.length ? "\n" + btns.map(r => "[ " + r.map(x => x.text).join(" ] [ ") + " ]").join("\n") : "");
+  async function sendPromos(brands) {
+    if (sending || !ready("prHint")) return;
+    const jobs = [];
+    for (const b of brands) {
+      const P = getPromo(b), text = promoText(P), chats = promoChats(P, b);
+      if (!text) return showHint("prHint", `${BRAND_NAME[b]}: post khaali hai.`, "err");
+      if (!chats.length) return showHint("prHint", `${BRAND_NAME[b]}: kam se kam ek channel chuno.`, "err");
+      jobs.push({ b, P, text, chats, btns: P.btns ? promoButtons(P) : [] });
+    }
+    const token = await getToken(jobs.map(j => promoPreview(j.b, j.P, j.text, j.btns, j.chats)).join("\n\n━━━━━━━━━━\n\n"),
+      "🔒 PIN daalkar promo bhejein", "🚀 Bhejo");
+    if (!token) return;
+    sending = true; showHint("prHint", "Bhej raha hoon...");
+    const res = { done: [], failed: [], pinFail: [] };
+    for (const j of jobs) for (const ch of j.chats) {
+      const tag = `${ch} (${BRAND_NAME[j.b]})`;
+      try {
+        const body = { chat_id: ch, ...payload(j.text) };
+        if (j.btns.length) body.reply_markup = { inline_keyboard: j.btns };
+        const r = await tg(token, "sendMessage", body);
+        if (!r.ok) { res.failed.push(`${tag}: ${friendlyError(r.description || "Error")}`); continue; }
+        res.done.push(tag);
+        if (j.P.pin) {
+          const p = await tg(token, "pinChatMessage", { chat_id: ch, message_id: r.result.message_id, disable_notification: true }).catch(() => ({ ok: false }));
+          if (!p.ok) res.pinFail.push(ch);
+        }
+      } catch { res.failed.push(`${tag}: internet ya Telegram se connect nahi hua`); }
+    }
+    sending = false;
+    showHint("prHint", resultText(res), res.failed.length ? "err" : "ok");
+  }
+  $("prSendAll").addEventListener("click", () => sendPromos(["guruji", "sp"]));
+  $("prSend").addEventListener("click", () => sendPromos([prBrand]));
 
   // ================= Main Send =================
   function clearForm() {
@@ -1230,8 +1408,8 @@
 
   // ================= Start =================
   $("time").value = ""; $("time").placeholder = `${nowIST()} (auto)`;
-  setSeg("mode", localStorage.getItem("tg_mode") === "stock" ? "stock" : "option");
-  loadW(); loadPoll();
+  setSeg("mode", ["stock", "promo"].includes(localStorage.getItem("tg_mode")) ? localStorage.getItem("tg_mode") : "option");
+  loadW(); loadPoll(); loadPromo();
   applyLayout();
   loadAtm(); chainReady = true;
   render();
