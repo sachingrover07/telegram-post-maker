@@ -636,6 +636,18 @@ ${slLine}
     return msg;
   }
 
+  // Post bhejne ke baad: number/naam wale khane khaali, time abhi ka, cursor pehle khane mein
+  function clearForm() {
+    const ids = state.mode === "stock"
+      ? ["sName", "sStrike", "sEntry", "sSL", "sT1", "sT2", "sT3"]
+      : ["quick", "strike", "entry"];
+    ids.forEach(id => { $(id).value = ""; });
+    if (state.mode === "option") showHint("quickHint", "");
+    $("time").value = nowIST();
+    render();
+    (state.mode === "stock" ? $("sName") : $("quick")).focus();
+  }
+
   let sending = false;
   $("sendBtn").addEventListener("click", async () => {
     const post = buildPost(); if (!post || sending) return;
@@ -659,7 +671,9 @@ ${slLine}
     if (failed.length) msg += (msg ? "\n" : "") + "❌ " + failed.join("\n❌ ");
     showHint("sendHint", msg, failed.length ? "err" : "ok");
     $("sendHint").style.whiteSpace = "pre-line";
-    sending = false; $("sendBtn").disabled = !buildPost();
+    sending = false;
+    if (!failed.length) clearForm();   // sab channel par chali gayi -> khane khaali
+    $("sendBtn").disabled = !buildPost();
   });
 
   $("time").value = nowIST();
