@@ -3,7 +3,7 @@ name: Auto post (Telegram)
 # Time UTC mein hota hai (IST = UTC + 5:30). GitHub kabhi kabhi 5-20 minute der se chalata hai.
 on:
   schedule:
-    - cron: "30 3 * * 1-5"   # 9:00 AM IST, Som-Shukra: Market open poll (chhutti ho toh nahi)
+    - cron: "47 1 * * 1-5"   # 7:17 AM IST, Som-Shukra: Market open poll (chhutti ho toh nahi). Jaldi rakha kyunki GitHub 1-2 ghante der kar deta hai; 9:15 ke baad chale toh poll nahi jata
     - cron: "0 11 * * 1-5"   # 4:30 PM IST, Som-Shukra: agle din chhutti ho toh notice
     - cron: "30 13 * * *"    # 7:00 PM IST, roz: Instagram + YouTube promo
     - cron: "30 15 * * *"    # 9:00 PM IST, roz: Din kaisa raha poll
@@ -39,7 +39,7 @@ jobs:
           MANUAL_JOB: ${{ inputs.job }}
         run: |
           case "$SCHEDULE" in
-            "30 3 * * 1-5") JOB=market_poll ;;
+            "47 1 * * 1-5") JOB=market_poll ;;
             "0 11 * * 1-5") JOB=holiday_notice ;;
             "30 13 * * *") JOB=promo ;;
             "30 15 * * *") JOB=day_poll ;;
