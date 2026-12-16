@@ -253,6 +253,8 @@
     </div>
     <div style="margin-top:10px"><label for="sWhen">Kab lena hai (optional)</label>
       <input id="sWhen" class="go" autocomplete="off" placeholder="Jaise: 3:15 PM"></div>
+    <div id="sHoldBox" style="margin-top:10px" hidden><label for="sHold">⏳ Holding (Positional)</label>
+      <input id="sHold" class="go" autocomplete="off" placeholder="2–4 Days"></div>
     <div class="rules" style="margin-top:6px">T1 khaali chhodo toh 👀 FOCUS post banegi (Entry/SL bhi khaali chal jayenge).</div>
     <div class="hint" id="stockHint"></div>
   </div>
@@ -388,6 +390,8 @@
     <div style="margin-top:10px"><label for="wGo">🟢 Ab lo wali line</label><input id="wGo" class="w" data-k="go"></div>
     <div style="margin-top:10px"><label for="wCancel">🚫 Cancel wali line</label><input id="wCancel" class="w" data-k="cancel"></div>
     <div style="margin-top:10px"><label for="wExit">🚪 Exit wali line</label><input id="wExit" class="w" data-k="exit"></div>
+    <div style="margin-top:10px"><label for="wPosDisc">💹 Positional: disclaimer line</label><input id="wPosDisc" class="w" data-k="posDisc"></div>
+    <div style="margin-top:10px"><label for="wPosInfo">💹 Positional: 📢 wali line</label><input id="wPosInfo" class="w" data-k="posInfo"></div>
     <div style="margin-top:10px"><label for="wClose">🔔 Market close: upar ki line</label><input id="wClose" class="w" data-k="close"></div>
     <div style="margin-top:10px"><label for="wCloseEnd">🔔 Market close: aakhri line</label><input id="wCloseEnd" class="w" data-k="closeEnd"></div>
     <div style="margin-top:10px"><label for="wFooter">Sabse neeche (khaali = kuch nahi)</label>
@@ -488,6 +492,8 @@
     go: "🟢 Ab entry le sakte hain.",
     cancel: "🚫 Yeh call cancel. Entry nahi leni, trade avoid karein.",
     exit: "🚪 Abhi ke price par trade se bahar nikal jaayein.",
+    posDisc: "⚠️ For educational purposes only. Not investment advice. Please consult your financial advisor before trading.",
+    posInfo: "📢 For Research Services, Stock Market Risks, Disclosures and Disclaimers, Investor Charter, Complaint Table, Grievances, MITC, Refund Policy, and Others.",
     close: "✅ Aaj achha profit hua, calls badhiya chali! 🎯🔥",
     closeEnd: "Kal phir milenge naye levels ke saath 🙏",
     footer: "", bold: true, pin: false
@@ -601,6 +607,15 @@
       if ((type === "sl" || type === "slcost") && !d.hasE) return { err: "Is call mein Entry nahi thi." };
       if (type === "sl" && !d.hasSL) return { err: "Is call mein SL nahi tha." };
     }
+    if (type === "new" && c.kind === "stock" && c.term === "POSITIONAL" && !c.focus) {   // Positional ka apna format
+      const act = d.up ? "BUY" : "SELL";
+      return finish([`📈 ${d.label} – ${act} (Positional)`, "", d.whenLine,
+        `✅ ${d.up ? "Buy" : "Sell"} CMP: ${d.E}`,
+        `🎯 ${d.up ? "Resistance" : "Support"}: ${d.targets.map(fmt).join(" / ")}`,   // Sell mein target neeche = Support
+        `🛡️ ${d.up ? "Support" : "Resistance"}: ${fmt(c.sl)}`,
+        `⏳ Holding: ${c.hold || "2–4 Days"}`, "",
+        wl(W, "posDisc"), "", wl(W, "posInfo")], W);
+    }
     switch (type) {
       case "new":
         return finish([d.newHead, `⏰ ${time}`, d.whenLine ? "" : null, d.whenLine, "", d.entryLine, "",
@@ -656,7 +671,9 @@
     const chain = [sl, entry, ...targets].filter(v => v !== null);
     if (!chain.every((v, i) => i === 0 || (up ? v > chain[i - 1] : v < chain[i - 1])))
       return { err: up ? "Check karo: SL < Entry < T1 < T2 < T3 hona chahiye." : "Sell mein: SL > Entry > T1 > T2 > T3 hona chahiye." };
-    return { call: { kind: "stock", name, seg, side: isOpt ? "BUY" : state.sSide, term: state.sTerm, strike, entry, sl, targets, when, focus } };
+    const call = { kind: "stock", name, seg, side: isOpt ? "BUY" : state.sSide, term: state.sTerm, strike, entry, sl, targets, when, focus };
+    if (state.sTerm === "POSITIONAL") call.hold = $("sHold").value.trim() || "2–4 Days";
+    return { call };
   }
 
   let formErr = "";
@@ -710,6 +727,7 @@
     $("promoCard").hidden = !promo; $("typeCard").hidden = promo; $("outCard").hidden = promo;
     const isOpt = state.sSeg !== "EQ";
     $("sSideBox").hidden = isOpt; $("sStrikeBox").hidden = !isOpt;
+    $("sHoldBox").hidden = state.sTerm !== "POSITIONAL";
     $("sEntry").placeholder = isOpt ? "45" : "2450";
     $("sSL").placeholder = isOpt ? "35" : (state.sSide === "SELL" ? "2480" : "2420");
     $("sT1").placeholder = isOpt ? "55" : (state.sSide === "SELL" ? "2420" : "2480");
@@ -722,7 +740,7 @@
     if (state.mode === "option") renderChain(true);
     (state.mode === "stock" ? $("sName") : $("quick")).focus();
   });
-  ["sName", "sStrike", "sEntry", "sSL", "sT1", "sT2", "sT3", "sWhen", "entry", "time"].forEach(id => $(id).addEventListener("input", render));
+  ["sName", "sStrike", "sEntry", "sSL", "sT1", "sT2", "sT3", "sWhen", "sHold", "entry", "time"].forEach(id => $(id).addEventListener("input", render));
   // Time khaali = auto (hamesha abhi ka time). Khud likho toh wahi time us post par.
   $("nowBtn").addEventListener("click", () => { $("time").value = ""; tickTime(); render(); });
   function tickTime() {
