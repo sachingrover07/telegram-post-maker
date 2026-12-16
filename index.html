@@ -70,6 +70,10 @@
   .item .meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
   .mini { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .mini button { padding: 7px 10px; font-size: 13px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: var(--text); cursor: pointer; }
+  #emojiRow button { font-size: 26px; padding: 6px 12px; }
+  #stkRow .stk { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+  #stkRow .stk button { border: 0; border-radius: 0; }
+  #stkRow .stk button.go1 { font-size: 15px; }
   .mini button.t { border-color: var(--green); }
   .mini button.s { border-color: var(--red); }
   .mini button.done { background: var(--green); border-color: var(--green); color: #fff; }
@@ -377,6 +381,19 @@
     <div class="actions"><button class="btn alt" id="pollResBtn" style="flex:1">📊 Result bhejo</button></div>
     <div class="hint" id="pollLast"></div>
     <div class="hint" id="pollHint"></div>
+  </div>
+
+  <div class="card">
+    <div style="font-weight:600">🎉 Sticker / Emoji</div>
+    <div class="rules" style="margin-top:4px">Tap karo, dono channels par chala jayega. Akela emoji Telegram mein bada aur animated dikhta hai.</div>
+    <div class="mini" id="emojiRow" style="margin-top:8px"></div>
+    <div style="font-weight:600;font-size:14px;margin-top:12px">Aapke stickers</div>
+    <div class="rules">Pehle Telegram mein apne bot ko private chat mein sticker bhejo, phir yahan 📥 dabao.</div>
+    <div class="mini" id="stkRow" style="margin-top:8px"></div>
+    <div class="actions"><button class="btn alt small" id="stkFetch">📥 Bot se stickers lao</button></div>
+    <label for="stkAuto" style="margin-top:12px">🎯 Target hit (T1/T2/T3) ke baad apne aap bhejo</label>
+    <select id="stkAuto"></select>
+    <div class="hint" id="stkHint"></div>
   </div>
 
   <details class="card" id="wording">
@@ -1103,6 +1120,7 @@
     const res = await broadcast(token, text, { replyTo: r.msgs });
     if (res.done.length) markRecord(id, type, res.msgs);
     showHint("logHint", resultText(res), res.failed.length ? "err" : "ok");
+    if (/^t\d$/.test(type)) await autoSticker(token, res.done, "logHint");
     sending = false; renderLog(); updateButtons();
   }
 
@@ -1673,6 +1691,7 @@
     if (res.done.length) {
       if ((kind === "new" || kind === "reentry") && call) addRecord(call, text, res.msgs);
       if (kind === "update" && rec) markRecord(rec.id, state.type, res.msgs);
+      if (kind === "update" && /^t\d$/.test(state.type)) await autoSticker(token, res.done, "sendHint");
     }
     showHint("sendHint", resultText(res), res.failed.length ? "err" : "ok");
     sending = false;
@@ -1772,10 +1791,96 @@
     } else if (e.key === "Escape") hideSugg();
   });
 
+  // ================= Sticker / Emoji =================
+  // Akela emoji = Telegram mein bada animated. Apne sticker: bot ko private mein bhejo, getUpdates se file_id lo.
+  const EMOJIS = ["🚀", "💥", "🔥", "🎯", "💰", "🎉", "🏆", "👏", "💪", "✅"];
+  const KEY_STK = "tg_stickers";
+  function getStk() { try { return { list: [], auto: "", ...JSON.parse(localStorage.getItem(KEY_STK) || "{}") }; } catch { return { list: [], auto: "" }; } }
+  const saveStk = s => localStorage.setItem(KEY_STK, JSON.stringify(s));
+  // "e:🚀" ya "s:<file_id>" -> Telegram method + body
+  const stkSend = v => v.startsWith("e:") ? ["sendMessage", { text: v.slice(2) }] : ["sendSticker", { sticker: v.slice(2) }];
+  const stkLabel = v => { if (v.startsWith("e:")) return v.slice(2); const s = getStk().list.find(x => x.id === v.slice(2)); return s ? `${s.emoji || "🖼"} sticker` : "sticker"; };
+
+  async function sendToChats(token, v, chats) {
+    const [method, body] = stkSend(v), res = { done: [], failed: [], msgs: {}, pinFail: [] };
+    for (const ch of chats) {
+      try {
+        const r = await tg(token, method, { chat_id: ch, ...body });
+        if (r.ok) res.done.push(ch); else res.failed.push(`${ch}: ${friendlyError(r.description || "Error")}`);
+      } catch { res.failed.push(`${ch}: internet ya Telegram se connect nahi hua`); }
+    }
+    return res;
+  }
+  async function quickSend(v) {
+    if (sending || !ready("stkHint")) return;
+    const token = await getToken(`🎉 ${stkLabel(v)}\n➡️ ${getChats().join(", ")}`, "🔒 PIN daalkar bhejein", "🎉 Bhejo");
+    if (!token) return;
+    sending = true; showHint("stkHint", "Bhej raha hoon...");
+    const res = await sendToChats(token, v, getChats());
+    sending = false; showHint("stkHint", resultText(res), res.failed.length ? "err" : "ok");
+  }
+  // Target hit post ke turant baad, sirf un channels par jahan post gayi
+  async function autoSticker(token, chats, hintId) {
+    const v = getStk().auto; if (!v || !chats.length) return;
+    const res = await sendToChats(token, v, chats);
+    if (res.failed.length) showHint(hintId, $(hintId).textContent + "\n🎉 Sticker nahi gaya: " + res.failed.join(", "), "err");
+  }
+
+  function renderStickers() {
+    const s = getStk();
+    $("emojiRow").innerHTML = "";
+    for (const e of EMOJIS) {
+      const b = document.createElement("button"); b.type = "button"; b.textContent = e; b.title = e + " bhejo";
+      b.onclick = () => quickSend("e:" + e); $("emojiRow").append(b);
+    }
+    $("stkRow").innerHTML = s.list.length ? "" : '<span class="rules">Abhi koi sticker nahi.</span>';
+    s.list.forEach((x, i) => {
+      const wrap = document.createElement("span"); wrap.className = "stk";
+      const go = document.createElement("button"); go.type = "button"; go.className = "go1";
+      go.textContent = `${x.emoji || "🖼"} ${x.name || "Sticker " + (i + 1)}`; go.onclick = () => quickSend("s:" + x.id);
+      const ren = document.createElement("button"); ren.type = "button"; ren.textContent = "✏️"; ren.title = "Naam badlo";
+      ren.onclick = () => { const n = prompt("Is sticker ka naam (jaise Boom, Rocket):", x.name || ""); if (n === null) return;
+        const t = getStk(); t.list[i].name = n.trim().slice(0, 30); saveStk(t); renderStickers(); };
+      const del = document.createElement("button"); del.type = "button"; del.textContent = "🗑"; del.title = "Hatao";
+      del.onclick = () => { const t = getStk(); const [gone] = t.list.splice(i, 1); if (t.auto === "s:" + gone.id) t.auto = ""; saveStk(t); renderStickers(); };
+      wrap.append(go, ren, del); $("stkRow").append(wrap);
+    });
+    const sel = $("stkAuto"); sel.innerHTML = "";
+    const opt = (v, t) => { const o = document.createElement("option"); o.value = v; o.textContent = t; sel.append(o); };
+    opt("", "Kuch nahi");
+    EMOJIS.forEach(e => opt("e:" + e, e + " emoji"));
+    s.list.forEach((x, i) => opt("s:" + x.id, `${x.emoji || "🖼"} ${x.name || "Sticker " + (i + 1)}`));
+    sel.value = [...sel.options].some(o => o.value === s.auto) ? s.auto : "";
+  }
+  $("stkAuto").addEventListener("change", () => { const s = getStk(); s.auto = $("stkAuto").value; saveStk(s); toast(s.auto ? "Target hit par " + stkLabel(s.auto) + " jayega" : "Auto sticker band"); });
+
+  $("stkFetch").addEventListener("click", async () => {
+    if (sending || !ready("stkHint")) return;
+    const token = await getToken("📥 Bot ko private mein bheje gaye stickers laana", "🔒 PIN daalein", "📥 Lao");
+    if (!token) return;
+    showHint("stkHint", "Dhundh raha hoon...");
+    try {
+      // offset nahi diya, isliye updates mitte nahi (GitHub wala find_me bhi inhe padh sakta hai)
+      const r = await tg(token, "getUpdates", { allowed_updates: ["message"], limit: 100 });
+      if (!r.ok) return showHint("stkHint", /webhook/i.test(r.description || "") ? "Bot par webhook laga hai, isliye stickers nahi la sakte." : friendlyError(r.description || "Error"), "err");
+      const s = getStk(), have = new Set(s.list.map(x => x.uid));
+      let added = 0;
+      for (const u of r.result || []) {
+        const m = u.message; if (!m || !m.sticker || !m.chat || m.chat.type !== "private") continue;
+        const st = m.sticker; if (have.has(st.file_unique_id)) continue;
+        have.add(st.file_unique_id); added++;
+        s.list.push({ id: st.file_id, uid: st.file_unique_id, emoji: st.emoji || "", name: "" });
+      }
+      s.list = s.list.slice(-30); saveStk(s); renderStickers();
+      showHint("stkHint", added ? `✓ ${added} naya sticker mila. ✏️ se naam rakh lo (jaise Boom, Rocket).`
+        : "Koi naya sticker nahi mila. Telegram mein apne bot ko private chat mein sticker bhejo, phir dobara dabao. (Bot 24 ghante tak ke message hi dikhata hai.)", added ? "ok" : "err");
+    } catch { showHint("stkHint", "Internet ya Telegram se connect nahi hua.", "err"); }
+  });
+
   // ================= Start =================
   $("time").value = ""; $("time").placeholder = `${nowIST()} (auto)`;
   setSeg("mode", ["stock", "promo"].includes(localStorage.getItem("tg_mode")) ? localStorage.getItem("tg_mode") : "option");
-  loadW(); loadPoll(); loadPromo(); applyPrSub();
+  loadW(); loadPoll(); loadPromo(); applyPrSub(); renderStickers();
   applyLayout();
   loadAtm(); chainReady = true;
   render();
