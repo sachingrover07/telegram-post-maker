@@ -391,6 +391,10 @@
     <div class="rules">Pehle Telegram mein apne bot ko private chat mein sticker bhejo, phir yahan 📥 dabao.</div>
     <div class="mini" id="stkRow" style="margin-top:8px"></div>
     <div class="actions"><button class="btn alt small" id="stkFetch">📥 Bot se stickers lao</button></div>
+    <label for="stkPack" style="margin-top:12px">Ya sticker pack ka link (Telegram mein sticker par tap → pack ka naam → Share/Copy link)</label>
+    <div style="display:flex;gap:6px"><input id="stkPack" autocomplete="off" placeholder="https://t.me/addstickers/..." style="flex:1">
+      <button class="btn alt small" id="stkPackBtn">📦 Pack kholo</button></div>
+    <div class="mini" id="packRow"></div>
     <label for="stkAuto" style="margin-top:12px">🎯 Target hit (T1/T2/T3) ke baad apne aap bhejo</label>
     <select id="stkAuto"></select>
     <div class="hint" id="stkHint"></div>
@@ -1872,8 +1876,49 @@
         s.list.push({ id: st.file_id, uid: st.file_unique_id, emoji: st.emoji || "", name: "" });
       }
       s.list = s.list.slice(-30); saveStk(s); renderStickers();
-      showHint("stkHint", added ? `✓ ${added} naya sticker mila. ✏️ se naam rakh lo (jaise Boom, Rocket).`
-        : "Koi naya sticker nahi mila. Telegram mein apne bot ko private chat mein sticker bhejo, phir dobara dabao. (Bot 24 ghante tak ke message hi dikhata hai.)", added ? "ok" : "err");
+      if (added) return showHint("stkHint", `✓ ${added} naya sticker mila. ✏️ se naam rakh lo (jaise Boom, Rocket).`, "ok");
+      // Kuch nahi mila: kaunsa bot hai aur use kya mila, yeh dikhao taaki wajah samajh aaye
+      const me = await tg(token, "getMe", {}).catch(() => null);
+      const wh = await tg(token, "getWebhookInfo", {}).catch(() => null);
+      const ups = r.result || [], priv = ups.filter(u => u.message && u.message.chat && u.message.chat.type === "private");
+      const stk = priv.filter(u => u.message.sticker).length, already = s.list.length;
+      const lines = [
+        `Bot: @${me && me.ok ? me.result.username : "?"} (isi bot ki private chat mein sticker bhejna hai)`,
+        `Bot ko mile message: ${ups.length} (private: ${priv.length}, sticker: ${stk}${stk ? ", sab pehle se save hain" : ""})`
+      ];
+      if (wh && wh.ok && wh.result.url) lines.push("⚠️ Is bot par webhook laga hai (koi doosri service bot chala rahi hai), isliye message yahan nahi aate.");
+      else if (!ups.length) lines.push("⚠️ Bot ke paas koi message nahi. Ho sakta hai koi doosri service/app isi bot ke message pehle hi le leti ho, ya sticker kisi aur bot ko gaya ho.");
+      lines.push("👉 Doosra raasta: neeche sticker pack ka link daal kar laao.");
+      showHint("stkHint", lines.join("\n"), stk && already ? "ok" : "err");
+    } catch { showHint("stkHint", "Internet ya Telegram se connect nahi hua.", "err"); }
+  });
+
+  // Sticker pack link se: getStickerSet poora pack deta hai, jo chahiye "+" se jodo
+  $("stkPackBtn").addEventListener("click", async () => {
+    const raw = $("stkPack").value.trim();
+    const name = (raw.match(/addstickers\/([A-Za-z0-9_]+)/) || raw.match(/^([A-Za-z0-9_]{1,64})$/) || [])[1];
+    if (!name) return showHint("stkHint", "Link aisa hona chahiye: https://t.me/addstickers/PackKaNaam", "err");
+    if (sending || !ready("stkHint")) return;
+    const token = await getToken(`📦 Sticker pack kholna: ${name}`, "🔒 PIN daalein", "📦 Kholo");
+    if (!token) return;
+    showHint("stkHint", "Pack khol raha hoon...");
+    try {
+      const r = await tg(token, "getStickerSet", { name });
+      if (!r.ok) return showHint("stkHint", /STICKERSET_INVALID|not found/i.test(r.description || "") ? "Yeh pack nahi mila, link check karo." : friendlyError(r.description || "Error"), "err");
+      const row = $("packRow"); row.innerHTML = "";
+      const set = r.result, have = () => new Set(getStk().list.map(x => x.uid));
+      set.stickers.slice(0, 120).forEach((st, i) => {
+        const b = document.createElement("button"); b.type = "button";
+        const mark = () => { b.textContent = `${have().has(st.file_unique_id) ? "✓" : "+"} ${st.emoji || "🖼"} ${i + 1}`; };
+        mark();
+        b.onclick = () => {
+          const s = getStk(); if (s.list.some(x => x.uid === st.file_unique_id)) return;
+          s.list.push({ id: st.file_id, uid: st.file_unique_id, emoji: st.emoji || "", name: `${set.title.slice(0, 18)} ${i + 1}` });
+          s.list = s.list.slice(-30); saveStk(s); renderStickers(); mark(); toast("Sticker jud gaya");
+        };
+        row.append(b);
+      });
+      showHint("stkHint", `📦 "${set.title}": ${set.stickers.length} sticker. Jo chahiye uske "+" par tap karo (emoji se pehchano, number pack mein uski jagah hai).`, "ok");
     } catch { showHint("stkHint", "Internet ya Telegram se connect nahi hua.", "err"); }
   });
 
