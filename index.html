@@ -346,9 +346,10 @@
         <button class="btn alt small" id="summaryBtn">📊 Aaj ka summary</button>
         <button class="btn alt small" id="weekBtn">📅 Hafte ka summary</button>
         <button class="btn alt small" id="closeBtn">🔔 Market close</button>
+        <button class="btn alt small" id="xlBtn">📥 Excel</button>
       </div>
     </div>
-    <div class="rules" style="margin-top:4px">Ek tap mein update; woh asli call ke reply mein jayega.</div>
+    <div class="rules" style="margin-top:4px">Yahan sirf aaj ki calls hain. Ek tap mein update; woh asli call ke reply mein jayega. Pichhli saari calls 📥 Excel sheet mein milengi.</div>
     <div id="log" style="margin-top:8px"></div>
     <div class="hint" id="logHint"></div>
   </div>
@@ -1019,8 +1020,21 @@
   function loadLog() { try { return JSON.parse(localStorage.getItem(KEY_LOG) || "[]"); } catch { return []; } }
   function saveLog(log) {
     const weekAgo = Date.now() - 8 * 864e5;   // hafte ke summary ke liye 8 din rakho
+    syncArchive(log);
     localStorage.setItem(KEY_LOG, JSON.stringify(log.filter(r => r.at > weekAgo).slice(0, 100)));
   }
+  // Saari calls ka hamesha wala record (Excel ke liye). Post ka text/message id nahi, sirf call aur result.
+  const KEY_ARCH = "tg_archive";
+  function loadArch() { try { return JSON.parse(localStorage.getItem(KEY_ARCH) || "{}"); } catch { return {}; } }
+  function syncArchive(log, removeId) {
+    const A = loadArch();
+    for (const r of log) A[r.id] = { at: r.at, day: r.day, call: r.call, hit: r.hit, sl: r.sl, cost: r.cost, wait: r.wait, cancel: r.cancel, exit: r.exit, ch: Object.keys(r.msgs || {}).length };
+    if (removeId) delete A[removeId];
+    const ids = Object.keys(A).sort((a, b) => A[b].at - A[a].at);
+    const keep = Object.fromEntries(ids.slice(0, 5000).map(k => [k, A[k]]));
+    try { localStorage.setItem(KEY_ARCH, JSON.stringify(keep)); } catch { }
+  }
+  if (!localStorage.getItem(KEY_ARCH)) syncArchive(loadLog());   // pehli baar: abhi tak ki calls bhi record mein
   const callKey = c => c.kind === "option" ? `O|${c.index}|${c.strike}|${c.opt}|${c.entry}` : `S|${c.name}|${c.seg}|${c.strike}|${c.entry}`;
   function addRecord(call, text, msgs) {
     const log = loadLog();
@@ -1061,9 +1075,15 @@
 
   function renderLog() {
     const box = $("log"); box.innerHTML = "";
-    const log = loadLog().slice(0, 30);
-    if (!log.length) { box.innerHTML = '<div class="rules">Abhi koi call nahi bheji. New call bhejte hi yahan aa jayegi.</div>'; return; }
-    for (const r of log) {
+    // Sirf aaj ki calls. Pichhle din ki sirf woh Positional/BTST calls jo abhi khuli hain (unka update agle din bhi jaata hai).
+    const today = todayIST(), all = loadLog();
+    const multiOpen = r => r.call.kind === "stock" && ["POSITIONAL", "BTST"].includes(r.call.term) && statusOf(r).open && !r.sl && !r.cost && !r.cancel && !r.exit;
+    const log = all.filter(r => r.day === today).slice(0, 40), carry = all.filter(r => r.day !== today && multiOpen(r));
+    if (!log.length && !carry.length) { box.innerHTML = '<div class="rules">Aaj abhi koi call nahi bheji. New call bhejte hi yahan aa jayegi. Pichhli saari calls 📥 Excel mein hain.</div>'; return; }
+    if (!log.length) box.innerHTML = '<div class="rules">Aaj abhi koi call nahi bheji.</div>';
+    const rows = [...log, ...(carry.length ? [{ head: "📌 Pichhli khuli Positional / BTST calls" }] : []), ...carry];
+    for (const r of rows) {
+      if (r.head) { const h = document.createElement("div"); h.className = "rules"; h.style.cssText = "margin:12px 0 4px;font-weight:700"; h.textContent = r.head; box.append(h); continue; }
       const d = derive(r.call), st = statusOf(r), closed = r.sl || r.cost || r.cancel || r.exit || !st.open;
       const it = document.createElement("div"); it.className = "item";
       const top = document.createElement("div"); top.className = "top";
@@ -1172,10 +1192,63 @@
       }
       ok ? res.done.push(ch) : res.failed.push(`${ch}: ${why}`);
     }
-    if (!res.failed.length) saveLog(loadLog().filter(x => x.id !== id));
+    if (!res.failed.length) { saveLog(loadLog().filter(x => x.id !== id)); syncArchive([], id); }
     showHint("logHint", resultText(res, "se delete ho gayi"), res.failed.length ? "err" : "ok");
     renderLog();
   }
+
+  // ---- Saari calls Excel (.xlsx) mein ----
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  function zipStore(files) {   // files: [[name, string]] → bina compression wali zip (xlsx isi se banti hai)
+    const enc = new TextEncoder(), parts = [], cd = []; let off = 0;
+    const u16 = v => [v & 255, (v >> 8) & 255], u32 = v => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
+    for (const [name, text] of files) {
+      const nb = enc.encode(name), data = enc.encode(text), c = crc32(data);
+      const common = [...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(c), ...u32(data.length), ...u32(data.length), ...u16(nb.length)];
+      const lh = new Uint8Array([...u32(0x04034b50), ...common, ...u16(0)]);
+      parts.push(lh, nb, data);
+      cd.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...common, ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), nb);
+      off += lh.length + nb.length + data.length;
+    }
+    const cdLen = cd.reduce((s, x) => s + x.length, 0);
+    const end = new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(cdLen), ...u32(off), ...u16(0)]);
+    return new Blob([...parts, ...cd, end], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  }
+  const xesc = s => String(s).replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
+  function makeXlsx(rows, widths) {
+    const col = i => String.fromCharCode(65 + i);
+    const cell = (v, r, i, s) => v === null || v === undefined || v === "" ? "" : typeof v === "number" && isFinite(v)
+      ? `<c r="${col(i)}${r}"${s ? ' s="1"' : ""}><v>${v}</v></c>` : `<c r="${col(i)}${r}" t="inlineStr"${s ? ' s="1"' : ""}><is><t>${xesc(v)}</t></is></c>`;
+    const body = rows.map((row, ri) => `<row r="${ri + 1}">${row.map((v, i) => cell(v, ri + 1, i, ri === 0)).join("")}</row>`).join("");
+    const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${body}</sheetData></worksheet>`;
+    return zipStore([
+      ["[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
+      ["_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+      ["xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Calls" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+      ["xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+      ["xl/styles.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1E3A8A"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/></cellXfs></styleSheet>`],
+      ["xl/worksheets/sheet1.xml", sheet],
+    ]);
+  }
+  $("xlBtn").addEventListener("click", () => {
+    const A = loadArch(), list = Object.values(A).sort((a, b) => b.at - a.at);
+    if (!list.length) return showHint("logHint", "Abhi koi call record mein nahi hai.", "err");
+    const n = v => v === null || v === undefined || v === "" || isNaN(Number(v)) ? "" : Number(v);
+    const rows = [["Date", "Time", "Type", "Call", "Term", "Buy/Sell", "Entry", "SL", "T1", "T2", "T3", "Result", "Targets hit", "Channels"]];
+    for (const r of list) {
+      const c = r.call, d = derive(c), st = statusOf(r), t = d.targets || [];
+      const date = new Date(r.day + "T12:00:00Z").toLocaleDateString("en-IN", { timeZone: "UTC", day: "2-digit", month: "short", year: "numeric" });
+      const time = new Date(r.at).toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" });
+      rows.push([date, time, c.kind === "option" ? "Index option" : c.seg === "EQ" ? "Stock" : "Stock option", d.label,
+        c.kind === "option" ? "Intraday" : ({ POSITIONAL: "Positional", BTST: "BTST" }[c.term] || "Intraday"),
+        c.kind === "option" || c.seg !== "EQ" ? "BUY" : (c.side || ""), n(c.entry), n(d.sl), n(t[0]), n(t[1]), n(t[2]), st.text, r.hit || 0, r.ch || ""]);
+    }
+    const blob = makeXlsx(rows, [13, 10, 13, 26, 11, 9, 9, 9, 9, 9, 9, 24, 11, 9]);
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `Calls_${todayIST()}.xlsx`;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    showHint("logHint", `✓ ${list.length} calls ki Excel sheet download ho gayi.`, "ok");
+  });
 
   // ---- Aaj ka summary ----
   function showSpecial(text, msg) {   // preview mein summary/close jaisi post, bina call record ke
