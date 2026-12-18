@@ -243,6 +243,7 @@
         <div class="seg" id="sTerm">
           <button data-v="INTRADAY" class="on">Intraday</button>
           <button data-v="BTST">BTST</button>
+          <button data-v="SWING">Swing</button>
           <button data-v="POSITIONAL">Positional</button>
         </div>
       </div>
@@ -279,7 +280,7 @@
     </div>
     <div style="margin-top:10px"><label for="sWhen">Kab lena hai (optional)</label>
       <input id="sWhen" class="go" autocomplete="off" placeholder="Jaise: 3:15 PM"></div>
-    <div id="sHoldBox" style="margin-top:10px" hidden><label for="sHold">⏳ Holding (Positional)</label>
+    <div id="sHoldBox" style="margin-top:10px" hidden><label for="sHold" id="sHoldLbl">⏳ Holding (Positional)</label>
       <input id="sHold" class="go" autocomplete="off" placeholder="2–4 Days"></div>
     <div class="rules" style="margin-top:6px">T1 khaali chhodo toh 👀 FOCUS post banegi (Entry/SL bhi khaali chal jayenge).</div>
     <div class="hint" id="stockHint"></div>
@@ -670,7 +671,7 @@
       case "new":
         return finish([d.newHead, `⏰ ${time}`, d.whenLine ? "" : null, d.whenLine, "", d.entryLine, "",
           ...d.targets.map((v, i) => `🎯T${i + 1} ₹${fmt(v)}`), "",
-          d.slNew, `🔄 T1 ke baad SL cost (₹${d.E}) par`, "",
+          d.slNew, `🔄 T1 ke baad SL cost (₹${d.E}) par`, c.term === "SWING" ? `⏳ Holding: ${c.hold || "1–3 Weeks"}` : null, "",
           wl(W, "chase"), wl(W, "edu"), wl(W, "notrec")], W);
       case "t1": case "t2": case "t3": {
         const n = Number(type[1]), tgt = d.targets[n - 1];
@@ -723,6 +724,7 @@
       return { err: up ? "Check karo: SL < Entry < T1 < T2 < T3 hona chahiye." : "Sell mein: SL > Entry > T1 > T2 > T3 hona chahiye." };
     const call = { kind: "stock", name, seg, side: isOpt ? "BUY" : state.sSide, term: state.sTerm, strike, entry, sl, targets, when, focus };
     if (state.sTerm === "POSITIONAL") call.hold = $("sHold").value.trim() || "2–4 Days";
+    if (state.sTerm === "SWING") call.hold = $("sHold").value.trim() || "1–3 Weeks";
     return { call };
   }
 
@@ -777,7 +779,9 @@
     $("promoCard").hidden = !promo; $("typeCard").hidden = promo; $("outCard").hidden = promo;
     const isOpt = state.sSeg !== "EQ";
     $("sSideBox").hidden = isOpt; $("sStrikeBox").hidden = !isOpt;
-    $("sHoldBox").hidden = state.sTerm !== "POSITIONAL";
+    $("sHoldBox").hidden = !["POSITIONAL", "SWING"].includes(state.sTerm);
+    $("sHoldLbl").textContent = state.sTerm === "SWING" ? "⏳ Holding (Swing)" : "⏳ Holding (Positional)";
+    $("sHold").placeholder = state.sTerm === "SWING" ? "1–3 Weeks" : "2–4 Days";
     $("sEntry").placeholder = isOpt ? "45" : "2450";
     $("sSL").placeholder = isOpt ? "35" : (state.sSide === "SELL" ? "2480" : "2420");
     $("sT1").placeholder = isOpt ? "55" : (state.sSide === "SELL" ? "2420" : "2480");
@@ -1121,7 +1125,7 @@
       const it = document.createElement("div"); it.className = "item";
       const top = document.createElement("div"); top.className = "top";
       const name = document.createElement("span");
-      name.textContent = d.label + (r.call.kind === "stock" ? ` · ${{ POSITIONAL: "Positional", BTST: "BTST" }[r.call.term] || "Intraday"}` : "");
+      name.textContent = d.label + (r.call.kind === "stock" ? ` · ${{ POSITIONAL: "Positional", BTST: "BTST", SWING: "Swing" }[r.call.term] || "Intraday"}` : "");
       const s = document.createElement("span"); s.textContent = `${st.icon} ${st.text}`;
       top.append(name, s);
       const meta = document.createElement("div"); meta.className = "meta";
@@ -1286,7 +1290,7 @@
       const date = new Date(r.day + "T12:00:00Z").toLocaleDateString("en-IN", { timeZone: "UTC", day: "2-digit", month: "short", year: "numeric" });
       const time = new Date(r.at).toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" });
       rows.push([date, time, c.kind === "option" ? "Index option" : c.seg === "EQ" ? "Stock" : "Stock option", d.label,
-        c.kind === "option" ? "Intraday" : ({ POSITIONAL: "Positional", BTST: "BTST" }[c.term] || "Intraday"),
+        c.kind === "option" ? "Intraday" : ({ POSITIONAL: "Positional", BTST: "BTST", SWING: "Swing" }[c.term] || "Intraday"),
         c.kind === "option" || c.seg !== "EQ" ? "BUY" : (c.side || ""), n(c.entry), n(d.sl), n(t[0]), n(t[1]), n(t[2]), st.text, r.hit || 0, res, p, r.ch || ""]);
     }
     const dec = tally.p + tally.l;
