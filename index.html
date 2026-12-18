@@ -1059,9 +1059,17 @@
     r.ups.push({ type, msgs });
     saveLog(log);
   }
+  // Din khatam: 3:30 PM IST ke baad (ya pichhle din ki) har call band maani jayegi
+  const istMin = () => { const p = new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour12: false }).split(":"); return +p[0] * 60 + +p[1]; };
+  const dayOver = r => r.day < todayIST() || (r.day === todayIST() && istMin() >= 15 * 60 + 30);
   function statusOf(r) {
     if (r.cancel) return { icon: "🚫", text: "Cancel" };
     if (r.exit) return { icon: "🚪", text: r.hit ? `T${r.hit} ke baad exit` : "Exit" };
+    if (!r.sl && !r.cost && dayOver(r)) {
+      const all = r.hit && r.hit === derive(r.call).targets.length && r.hit > 1;
+      return r.hit ? { icon: "✅", text: all ? "All targets done" : `T${r.hit} done · day end`, dayEnd: true }
+                   : { icon: "🔔", text: "Day end close", dayEnd: true };
+    }
     if (r.wait && !r.sl && !r.cost && !r.hit) return { icon: "✋", text: "Wait", open: true };
     if (r.call.focus && !r.sl && !r.cost && !r.hit) return { icon: "👀", text: "Focus", open: true };
     if (r.sl) return { icon: "❌", text: "SL hit" };
@@ -1075,16 +1083,13 @@
 
   function renderLog() {
     const box = $("log"); box.innerHTML = "";
-    // Sirf aaj ki calls. Pichhle din ki sirf woh Positional/BTST calls jo abhi khuli hain (unka update agle din bhi jaata hai).
-    const today = todayIST(), all = loadLog();
-    const multiOpen = r => r.call.kind === "stock" && ["POSITIONAL", "BTST"].includes(r.call.term) && statusOf(r).open && !r.sl && !r.cost && !r.cancel && !r.exit;
-    const log = all.filter(r => r.day === today).slice(0, 40), carry = all.filter(r => r.day !== today && multiOpen(r));
-    if (!log.length && !carry.length) { box.innerHTML = '<div class="rules">Aaj abhi koi call nahi bheji. New call bhejte hi yahan aa jayegi. Pichhli saari calls 📥 Excel mein hain.</div>'; return; }
-    if (!log.length) box.innerHTML = '<div class="rules">Aaj abhi koi call nahi bheji.</div>';
-    const rows = [...log, ...(carry.length ? [{ head: "📌 Pichhli khuli Positional / BTST calls" }] : []), ...carry];
-    for (const r of rows) {
-      if (r.head) { const h = document.createElement("div"); h.className = "rules"; h.style.cssText = "margin:12px 0 4px;font-weight:700"; h.textContent = r.head; box.append(h); continue; }
-      const d = derive(r.call), st = statusOf(r), closed = r.sl || r.cost || r.cancel || r.exit || !st.open;
+    // Sirf aaj ki calls. Pichhle din ki saari calls din khatam hone par band ho jaati hain (📥 Excel mein milti hain).
+    const today = todayIST(), log = loadLog().filter(r => r.day === today).slice(0, 40);
+    if (!log.length) { box.innerHTML = '<div class="rules">Aaj abhi koi call nahi bheji. New call bhejte hi yahan aa jayegi. Pichhli saari calls 📥 Excel mein hain.</div>'; return; }
+    if (istMin() >= 15 * 60 + 30) box.innerHTML = '<div class="rules" style="margin-bottom:6px">🔔 Market band (3:30 PM). Khuli calls "Day end close" ho gayi. T1/SL dabana reh gaya ho toh abhi bhi daba sakte ho, report mein aa jayega.</div>';
+    for (const r of log) {
+      // din khatam hone ke baad bhi aaj ki call par T/SL daba sakte ho (bhoola hua update)
+      const d = derive(r.call), st = statusOf(r), closed = r.sl || r.cost || r.cancel || r.exit || (!st.open && !st.dayEnd) || (r.hit && r.hit === d.targets.length);
       const it = document.createElement("div"); it.className = "item";
       const top = document.createElement("div"); top.className = "top";
       const name = document.createElement("span");
@@ -1235,16 +1240,31 @@
     const A = loadArch(), list = Object.values(A).sort((a, b) => b.at - a.at);
     if (!list.length) return showHint("logHint", "Abhi koi call record mein nahi hai.", "err");
     const n = v => v === null || v === undefined || v === "" || isNaN(Number(v)) ? "" : Number(v);
-    const rows = [["Date", "Time", "Type", "Call", "Term", "Buy/Sell", "Entry", "SL", "T1", "T2", "T3", "Result", "Targets hit", "Channels"]];
+    const rows = [["Date", "Time", "Type", "Call", "Term", "Buy/Sell", "Entry", "SL", "T1", "T2", "T3", "Status", "Targets hit", "Profit / Loss", "Points", "Channels"]];
+    const tally = { p: 0, l: 0, z: 0, pts: 0 };
     for (const r of list) {
       const c = r.call, d = derive(c), st = statusOf(r), t = d.targets || [];
+      // Profit / Loss: T dabaya = Profit, SL dabaya = Loss, Cost = barabar. Points = entry se kitna.
+      const up = c.kind === "option" || d.up !== false, E = Number(c.entry), hasE = c.entry !== null && c.entry !== undefined && !isNaN(E);
+      const pts = x => hasE && x !== null && x !== undefined && !isNaN(Number(x)) ? Math.round((up ? Number(x) - E : E - Number(x)) * 100) / 100 : "";
+      let res, p = "";
+      if (r.hit) { res = "Profit"; p = pts(t[r.hit - 1]); tally.p++; }
+      else if (r.sl) { res = "Loss"; p = pts(d.sl); tally.l++; }
+      else if (r.cost) { res = "No profit no loss"; p = hasE ? 0 : ""; tally.z++; }
+      else if (r.cancel) res = "Cancelled";
+      else if (r.exit) res = "Exit (no target)";
+      else res = dayOver(r) ? "Closed at day end (no T / SL)" : "Open";
+      if (typeof p === "number") tally.pts += p;
       const date = new Date(r.day + "T12:00:00Z").toLocaleDateString("en-IN", { timeZone: "UTC", day: "2-digit", month: "short", year: "numeric" });
       const time = new Date(r.at).toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" });
       rows.push([date, time, c.kind === "option" ? "Index option" : c.seg === "EQ" ? "Stock" : "Stock option", d.label,
         c.kind === "option" ? "Intraday" : ({ POSITIONAL: "Positional", BTST: "BTST" }[c.term] || "Intraday"),
-        c.kind === "option" || c.seg !== "EQ" ? "BUY" : (c.side || ""), n(c.entry), n(d.sl), n(t[0]), n(t[1]), n(t[2]), st.text, r.hit || 0, r.ch || ""]);
+        c.kind === "option" || c.seg !== "EQ" ? "BUY" : (c.side || ""), n(c.entry), n(d.sl), n(t[0]), n(t[1]), n(t[2]), st.text, r.hit || 0, res, p, r.ch || ""]);
     }
-    const blob = makeXlsx(rows, [13, 10, 13, 26, 11, 9, 9, 9, 9, 9, 9, 24, 11, 9]);
+    const dec = tally.p + tally.l;
+    rows.push([], ["TOTAL", "", "", `${list.length} calls`, "", "", "", "", "", "", "", `Profit: ${tally.p} · Loss: ${tally.l} · No P/L: ${tally.z}`, "",
+      dec ? `Accuracy: ${Math.round(tally.p * 100 / dec)}%` : "", Math.round(tally.pts * 100) / 100, ""]);
+    const blob = makeXlsx(rows, [13, 10, 13, 26, 11, 9, 9, 9, 9, 9, 9, 30, 11, 26, 9, 9]);
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `Calls_${todayIST()}.xlsx`;
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     showHint("logHint", `✓ ${list.length} calls ki Excel sheet download ho gayi.`, "ok");
