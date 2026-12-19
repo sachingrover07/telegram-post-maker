@@ -18,19 +18,23 @@
     "guruji": {
       "insta": "https://www.instagram.com/stockmarketguruji/",
       "yt": "https://www.youtube.com/@stockmarketguruji07",
+      "web": "https://stockmarketguruji.co.in/",
       "texts": [
-        "🔥 Stock Market Guru Ji se har jagah judiye!\n\n📸 Instagram par FOLLOW karein:\n👉 {insta}\n\n▶️ YouTube par SUBSCRIBE karein:\n👉 {yt}\n\n📊 Daily market update, option study aur trading ki seekh, sab ek jagah.\n🔔 Notification ON rakhein, koi update miss na ho!\n\n⚠️Educational purpose only.",
-        "📈 Market ki har chaal, sabse pehle!\n\nStock Market Guru Ji ko follow karo 👇\n\n📸 Instagram: {insta}\n▶️ YouTube: {yt}\n\nRoz ke reels, market update aur option ki seekh 🎯\n\n⚠️Educational purpose only.",
-        "🙏 Namaste dosto!\n\nAgar aapko yahan ki study posts pasand aati hain, to Instagram aur YouTube par bhi saath judiye 💙\n\n📸 Instagram par FOLLOW: {insta}\n▶️ YouTube par SUBSCRIBE: {yt}\n\n🔔 Bell icon dabana mat bhoolna!\n\n⚠️Educational purpose only."
+        "🌐 Stock Market Guru Ji ki website LIVE hai!\n\n👉 {web}\n\nFree mein kya milega:\n📊 Daily Market Recap: NIFTY, BANKNIFTY, top gainers aur losers\n🔎 Stock Screener aur PCR (din ke ant ka data)\n🧮 IV aur Greeks, Brokerage aur SIP Calculator\n📅 Market Holidays aur Expiry Calendar\n📖 Share market ke 100+ shabd aasaan bhasha mein\n🎓 Free lessons, Hindi aur English dono mein\n\n📸 Instagram: {insta}\n▶️ YouTube: {yt}\n\n🔖 Website save kar lo, roz kaam aayegi!\n\n⚠️Educational purpose only.",
+        "🔥 Stock Market Guru Ji se har jagah judiye!\n\n📸 Instagram par FOLLOW karein:\n👉 {insta}\n\n▶️ YouTube par SUBSCRIBE karein:\n👉 {yt}\n\n🌐 Website par free tools aur lessons:\n👉 {web}\n\n📊 Daily market update, option study aur trading ki seekh, sab ek jagah.\n🔔 Notification ON rakhein, koi update miss na ho!\n\n⚠️Educational purpose only.",
+        "📈 Aaj market kaisa raha? Ek page par dekho!\n\n🌐 Website: {web}\n✅ Roz shaam ka Market Recap\n✅ Free calculators: IV, Brokerage, SIP\n✅ Hindi aur English dono mein\n\nStock Market Guru Ji ko follow karo 👇\n📸 Instagram: {insta}\n▶️ YouTube: {yt}\n\n⚠️Educational purpose only.",
+        "🙏 Namaste dosto!\n\nAgar aapko yahan ki study posts pasand aati hain, to hamare saath yahan bhi judiye 💙\n\n📸 Instagram par FOLLOW: {insta}\n▶️ YouTube par SUBSCRIBE: {yt}\n🌐 Free tools aur lessons: {web}\n\n🔔 Bell icon dabana mat bhoolna!\n\n⚠️Educational purpose only."
       ]
     },
     "sp": {
       "insta": "https://www.instagram.com/sptraderpunjabi/",
       "yt": "https://www.youtube.com/@sptraderpunjabi",
+      "web": "https://stockmarketguruji.co.in/",
       "texts": [
-        "🔥 SP Trader Punjabi naal har jagah judo!\n\n📸 Instagram te FOLLOW karo:\n👉 {insta}\n\n▶️ YouTube te SUBSCRIBE karo:\n👉 {yt}\n\n📊 Trading di seekh, market update aur option study, sab Punjabi vich.\n🔔 Notification ON rakho, koi update miss na hove!\n\n⚠️Educational purpose only.",
-        "📈 Market di har chaal, sab ton pehlan!\n\nSP Trader Punjabi nu follow karo 👇\n\n📸 Instagram: {insta}\n▶️ YouTube: {yt}\n\nRoz de reels, market update te trading di seekh 🎯\n\n⚠️Educational purpose only.",
-        "🙏 Sat Sri Akal dosto!\n\nJe tuhanu ethe diyan posts changiyan lagdiyan ne, taan Instagram te YouTube te vi saath judo 💙\n\n📸 Instagram te FOLLOW: {insta}\n▶️ YouTube te SUBSCRIBE: {yt}\n\n🔔 Bell icon dabauna na bhullna!\n\n⚠️Educational purpose only."
+        "🌐 Share market sikhan layi website LIVE hai!\n\n👉 {web}\n\nFree vich ki milega:\n📊 Daily Market Recap: NIFTY, BANKNIFTY, top gainers te losers\n🔎 Stock Screener te PCR (din de ant da data)\n🧮 IV te Greeks, Brokerage te SIP Calculator\n📅 Market Holidays te Expiry Calendar\n📖 Share market de 100+ shabad saukhi bhasha vich\n🎓 Free lessons, Hindi te English dohan vich\n\n📸 Instagram: {insta}\n▶️ YouTube: {yt}\n\n🔖 Website save kar lo, roz kamm aaugi!\n\n⚠️Educational purpose only.",
+        "🔥 SP Trader Punjabi naal har jagah judo!\n\n📸 Instagram te FOLLOW karo:\n👉 {insta}\n\n▶️ YouTube te SUBSCRIBE karo:\n👉 {yt}\n\n🌐 Website te free tools te lessons:\n👉 {web}\n\n📊 Trading di seekh, market update te option study, sab ik jagah.\n🔔 Notification ON rakho, koi update miss na hove!\n\n⚠️Educational purpose only.",
+        "📈 Ajj market kiven reha? Ik page te dekho!\n\n🌐 Website: {web}\n✅ Roz shaam da Market Recap\n✅ Free calculators: IV, Brokerage, SIP\n✅ Hindi te English dohan vich\n\nSP Trader Punjabi nu follow karo 👇\n📸 Instagram: {insta}\n▶️ YouTube: {yt}\n\n⚠️Educational purpose only.",
+        "🙏 Sat Sri Akal dosto!\n\nJe tuhanu ethe diyan posts changiyan lagdiyan ne, taan sade naal ethe vi judo 💙\n\n📸 Instagram te FOLLOW: {insta}\n▶️ YouTube te SUBSCRIBE: {yt}\n🌐 Free tools te lessons: {web}\n\n🔔 Bell icon dabauna na bhullna!\n\n⚠️Educational purpose only."
       ]
     }
   },

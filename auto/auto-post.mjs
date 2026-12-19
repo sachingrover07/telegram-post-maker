@@ -107,12 +107,13 @@ async function sendPromo() {
     const P = cfg.promo[brand], chats = chans[brand] || [];
     if (!P || !chats.length || !P.texts.length) { console.log(`${brand}: channel ya wording nahi, chhod diya`); continue; }
     const t = P.texts[day % P.texts.length].split("\n")
-      .filter(l => !(/\{insta\}/.test(l) && !P.insta) && !(/\{yt\}/.test(l) && !P.yt))
-      .join("\n").replace(/\{insta\}/g, P.insta || "").replace(/\{yt\}/g, P.yt || "").replace(/\n{3,}/g, "\n\n").trim();
+      .filter(l => !(/\{insta\}/.test(l) && !P.insta) && !(/\{yt\}/.test(l) && !P.yt) && !(/\{web\}/.test(l) && !P.web))
+      .join("\n").replace(/\{insta\}/g, P.insta || "").replace(/\{yt\}/g, P.yt || "").replace(/\{web\}/g, P.web || "").replace(/\n{3,}/g, "\n\n").trim();
     const row = [];
     if (P.insta) row.push({ text: "📸 Instagram Follow", url: P.insta });
     if (P.yt) row.push({ text: "▶️ YouTube Subscribe", url: P.yt });
-    for (const ch of chats) report(ch, await msg(ch, t, row.length ? { reply_markup: { inline_keyboard: [row] } } : {}));
+    const rows = [row, P.web ? [{ text: "🌐 Website: Free tools", url: P.web }] : []].filter(r => r.length);
+    for (const ch of chats) report(ch, await msg(ch, t, rows.length ? { reply_markup: { inline_keyboard: rows } } : {}));
   }
 }
 
