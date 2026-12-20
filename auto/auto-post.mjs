@@ -173,11 +173,11 @@ async function holidayNotice(H) {
 
 if (job === "find_me") { await findMe(); process.exit(0); }
 let H = null;
-if (["market_poll", "holiday_notice", "check"].includes(job)) {
+if (["market_poll", "day_poll", "holiday_notice", "check"].includes(job)) {
   H = await loadHolidays();
   const w = yearWarn(H); if (w) lines.push(w);
 }
-if (job === "market_poll" && H.map.has(todayIST())) await stop(`Aaj ${todayIST()} market chhutti hai (${H.map.get(todayIST())}), poll nahi bheja.`, true);
+if (["market_poll", "day_poll"].includes(job) && H.map.has(todayIST())) await stop(`Aaj ${todayIST()} market chhutti hai (${H.map.get(todayIST())}), poll nahi bheja.`, true);
 // GitHub tay waqt wale kaam der se bhi chalata hai. Market khulne (9:15) ke baad "Market Open" poll bekaar hai,
 // isliye apne aap wala run tab nahi bhejega. Haath se (Run workflow) chalao toh phir bhi chala jayega.
 const minsIST = () => { const [h, m] = new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour12: false }).split(":").map(Number); return h * 60 + m; };
