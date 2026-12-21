@@ -11,6 +11,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Post Maker">
+<meta name="robots" content="noindex, nofollow">
 <title>Telegram Post Maker | Stock Market Guru</title>
 <style>
   :root {
@@ -485,6 +486,20 @@
       Token PIN se lock (encrypt) hokar sirf isi phone/browser mein save hota hai; PIN kahin save nahi hota.
       Sirf channels badalne ho toh token khaali chhodein, bas PIN daalein. PIN badalna ho toh token dobara daalein.
       Bot ko channel mein Admin banayein: "Post Messages", "Edit Messages" (edit/pin ke liye) aur "Delete Messages".
+    </div>
+  </details>
+
+  <details class="card" id="backupCard">
+    <summary>💾 Backup / Restore</summary>
+    <div class="actions" style="margin-top:12px">
+      <button class="btn" id="bkSave">⬇️ Backup file</button>
+      <button class="btn alt" id="bkLoad">⬆️ Restore</button>
+    </div>
+    <input id="bkFile" type="file" accept=".json,application/json" hidden>
+    <div class="hint" id="bkHint"></div>
+    <div class="rules" style="margin-top:8px">
+      Calls, wording, channels, polls, photo aur stickers ek file mein save hote hain, taaki naye phone ya naye link par wapas laa sakein.
+      Bot token aur PIN file mein nahi jaate; restore ke baad ⚙️ Bot settings mein dobara daalein.
     </div>
   </details>
 
@@ -2084,6 +2099,41 @@
       });
       showHint("stkHint", `📦 "${set.title}": ${set.stickers.length} sticker. Jo chahiye uske "+" par tap karo (emoji se pehchano, number pack mein uski jagah hai).`, "ok");
     } catch { showHint("stkHint", "Internet ya Telegram se connect nahi hua.", "err"); }
+  });
+
+  // ================= Backup / Restore =================
+  // Token (lock wala bhi) aur PIN ki ginti file mein kabhi nahi jaati.
+  const NO_BACKUP = [KEY_T, KEY_ENC, KEY_FAIL, KEY_SEL];
+  const canBackup = k => k.startsWith("tg_") && !NO_BACKUP.includes(k);
+  $("bkSave").addEventListener("click", () => {
+    const data = {};
+    Object.keys(localStorage).filter(canBackup).forEach(k => data[k] = localStorage.getItem(k));
+    const n = Object.keys(data).length;
+    if (!n) return showHint("bkHint", "Is browser mein abhi kuch saved nahi hai.", "err");
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ app: "post-maker", v: 1, at: Date.now(), data })], { type: "application/json" }));
+    const a = document.createElement("a"); a.href = url; a.download = `PostMaker_Backup_${todayIST()}.json`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
+    showHint("bkHint", `✓ Backup file ban gayi (${loadLog().length} calls). Downloads mein dekhein.`, "ok");
+  });
+  $("bkLoad").addEventListener("click", () => $("bkFile").click());
+  $("bkFile").addEventListener("change", async () => {
+    const file = $("bkFile").files[0]; $("bkFile").value = "";
+    if (!file) return;
+    let entries;
+    try {
+      const b = JSON.parse(await file.text());
+      if (b.app !== "post-maker" || !b.data) throw 0;
+      entries = Object.entries(b.data).filter(([k, v]) => canBackup(k) && typeof v === "string");
+      if (!entries.length) throw 0;
+    } catch { return showHint("bkHint", "Yeh Post Maker ki backup file nahi hai.", "err"); }
+    if (!confirm("Is browser ki calls aur settings ki jagah backup wali aa jayengi. Theek hai?")) return;
+    const old = Object.keys(localStorage).filter(canBackup).map(k => [k, localStorage.getItem(k)]);
+    const put = list => {
+      Object.keys(localStorage).filter(canBackup).forEach(k => localStorage.removeItem(k));
+      list.forEach(([k, v]) => localStorage.setItem(k, v));
+    };
+    try { put(entries); } catch { put(old); return showHint("bkHint", "Jagah kam hai, restore nahi hua. Purana data waisa hi hai.", "err"); }
+    location.reload();
   });
 
   // ================= Start =================
