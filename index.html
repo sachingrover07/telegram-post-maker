@@ -498,6 +498,21 @@
     </div>
   </details>
 
+  <details class="card" id="srvCard">
+    <summary>🤖 Telegram se control</summary>
+    <div class="rules" style="margin-top:8px">
+      Bot ko private mein "Nifty 25800 CE 120" ya "T1" likho, post channel par jayegi. App aur bot ki calls apne aap judi rahengi.
+      Apne control bot ko <b>/app</b> bhejo, jo code mile woh yahan paste karo.
+    </div>
+    <label for="srvCode" style="margin-top:10px">Jodne ka code</label>
+    <input id="srvCode" type="password" autocomplete="off" spellcheck="false" placeholder="https://...#...">
+    <div class="actions">
+      <button class="btn" id="srvSave">🔗 Jodo</button>
+      <button class="btn alt" id="srvOff">Hatao</button>
+    </div>
+    <div class="hint" id="srvHint"></div>
+  </details>
+
   <details class="card" id="backupCard">
     <summary>💾 Backup / Restore</summary>
     <div class="actions" style="margin-top:12px">
@@ -553,16 +568,19 @@
   let dirty = false;        // preview mein haath se badla
   let summaryMode = false;  // preview mein summary post hai
 
+  // <bot>
   function nowIST() {
     return new Date().toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true });
   }
   const todayIST = (d = new Date()) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
   const fmt = n => Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, "");
+  // </bot>
   function showHint(id, msg, cls) { const h = $(id); h.className = "hint" + (cls ? " " + cls : ""); h.textContent = msg; }
   function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 1400); }
 
   // ================= Wording settings =================
   const KEY_W = "tg_wording";
+  // <bot>
   const DEF_W = {
     chase: "📌 Avoid chasing momentum.",
     edu: "⚠️Educational purpose only.",
@@ -582,6 +600,7 @@
     closeEnd: "Kal phir milenge naye levels ke saath 🙏",
     footer: "", bold: true, pin: false
   };
+  // </bot>
   function getW() { try { return { ...DEF_W, ...JSON.parse(localStorage.getItem(KEY_W) || "{}") }; } catch { return { ...DEF_W }; } }
   function loadW() {
     const W = getW();
@@ -615,14 +634,17 @@
     for (const ch of getChats()) if (ch.startsWith("@")) saveFooter(ch, `👉 Join: https://t.me/${ch.slice(1)}`);
     renderFooters(); updateButtons(); toast("Join links bhar diye");
   });
+  // <bot>
   function withFooter(text, ch) {
     const f = ((getW().footers || {})[ch] || "").trim();
     return f ? `${text}\n\n${f}` : text;
   }
 
+  // </bot>
   // ================= Index settings =================
   // icon: heading ka emoji (SENSEX purane format jaisa bina space), risk: Entry se kitna neeche,
   // step: strike gap, atm: shuru ka ATM, range: is index ke strike kis daire mein hote hain
+  // <bot>
   const IDX = {
     NIFTY:      { icon: "📊 ", risk: 30, step: 50,  atm: 25800, range: [15000, 40000] },
     SENSEX:     { icon: "📈",  risk: 50, step: 100, atm: 84800, range: [62000, 130000] },
@@ -736,6 +758,7 @@
     }
   }
 
+  // </bot>
   // Form se call data
   function formCall() {
     if (state.mode === "option") {
@@ -1045,6 +1068,7 @@
     });
     return r.json();
   }
+  // <bot>
   function friendlyError(msg) {
     if (/not enough rights|administrator|member of the channel|have no rights/i.test(msg)) return "bot Admin nahi hai ya permission nahi";
     if (/chat not found/i.test(msg)) return "channel nahi mila";
@@ -1062,6 +1086,7 @@
   const payload = text => ({ ...(getW().bold ? { text: toHTML(text), parse_mode: "HTML" } : { text }),
     link_preview_options: { is_disabled: true } });   // join link ka bada card na bane
 
+  // </bot>
   async function broadcast(token, text, { replyTo, pin, chats } = {}) {
     const res = { done: [], failed: [], msgs: {}, pinFail: [] };
     for (const ch of chats || getChats()) {
@@ -1089,7 +1114,14 @@
   // ================= Bheji hui calls (log) =================
   const KEY_LOG = "tg_sent";
   function loadLog() { try { return JSON.parse(localStorage.getItem(KEY_LOG) || "[]"); } catch { return []; } }
-  function saveLog(log) {
+  const KEY_SRV = "tg_srv", KEY_SRVCFG = "tg_srv_cfg", KEY_DEL = "tg_deleted";
+  let syncing = false, syncTimer = 0;
+  function srvCfg() { try { return JSON.parse(localStorage.getItem(KEY_SRV) || "null"); } catch { return null; } }
+  function getDeleted() { try { return JSON.parse(localStorage.getItem(KEY_DEL) || "[]"); } catch { return []; } }
+  const markDeleted = ids => localStorage.setItem(KEY_DEL, JSON.stringify([...getDeleted(), ...ids].slice(-100)));
+  function queueSync() { if (!srvCfg()) return; clearTimeout(syncTimer); syncTimer = setTimeout(async () => { if (syncing) queueSync(); else syncNow(); }, 800); }
+  function saveLog(log, quiet) {
+    if (!quiet) queueSync();
     const weekAgo = Date.now() - 8 * 864e5;   // hafte ke summary ke liye 8 din rakho
     syncArchive(log);
     localStorage.setItem(KEY_LOG, JSON.stringify(log.filter(r => r.at > weekAgo).slice(0, 100)));
@@ -1109,10 +1141,12 @@
   const callKey = c => c.kind === "option" ? `O|${c.index}|${c.strike}|${c.opt}|${c.entry}` : `S|${c.name}|${c.seg}|${c.strike}|${c.entry}`;
   function addRecord(call, text, msgs) {
     const log = loadLog();
-    log.unshift({ id: Date.now().toString(36), at: Date.now(), day: todayIST(), call, text, msgs, hit: 0, sl: false, cost: false, ups: [] });
+    log.unshift({ id: Date.now().toString(36), at: Date.now(), day: todayIST(), call, text, msgs, hit: 0, sl: false, cost: false, ups: [], u: Date.now() });
     saveLog(log);
   }
+  // <bot>
   const contractKey = c => c.kind === "option" ? `O|${c.index}|${c.strike}|${c.opt}` : `S|${c.name}|${c.seg}|${c.strike}`;
+  // </bot>
   function findContract(call) {   // aaj ki usi strike/stock ki sabse nayi call (entry kuch bhi ho)
     const k = contractKey(call);
     return loadLog().find(r => r.day === todayIST() && contractKey(r.call) === k) || null;
@@ -1121,8 +1155,8 @@
     const k = callKey(call);
     return loadLog().find(r => r.day === todayIST() && callKey(r.call) === k && !r.sl && !r.cost && !r.cancel && !r.exit) || null;
   }
-  function markRecord(id, type, msgs) {
-    const log = loadLog(), r = log.find(x => x.id === id); if (!r) return;
+  // <bot>
+  function applyUpdate(r, type, msgs) {   // ek update ka asar call ke record par
     if (type === "sl") r.sl = true; else if (type === "slcost") r.cost = true;
     else if (type === "wait") r.wait = true; else if (type === "go") r.wait = false;
     else if (type === "cancel") r.cancel = true; else if (type === "exit") r.exit = true;
@@ -1131,8 +1165,19 @@
       r.hit = Math.max(r.hit, Number(type[1]));
       if (type === "t1" && derive(r.call).targets.length > 1) r.moved = true;   // T1 post mein "SL ab cost par" jata hai
     }
-    r.ups.push({ type, msgs });
-    saveLog(log);
+    r.ups.push({ type, msgs }); r.u = Date.now();
+  }
+  // Do jagah (app + bot) ki ek hi call ko jodo: jo update kahin bhi hua woh rahega
+  function mergeRec(a, b) {
+    const n = (b.u || 0) > (a.u || 0) ? b : a, o = n === a ? b : a, m = { ...o, ...n };
+    m.hit = Math.max(a.hit || 0, b.hit || 0);
+    for (const k of ["sl", "cost", "cancel", "exit", "moved", "noentry"]) if (a[k] || b[k]) m[k] = true;
+    const seen = new Set(); m.ups = [];
+    for (const x of [...(o.ups || []), ...(n.ups || [])]) {
+      const k = x.type + JSON.stringify(Object.entries(x.msgs || {}).sort());
+      if (!seen.has(k)) { seen.add(k); m.ups.push(x); }
+    }
+    return m;
   }
   // Din khatam: 3:30 PM IST ke baad (ya pichhle din ki) har call band maani jayegi
   const istMin = () => { const p = new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour12: false }).split(":"); return +p[0] * 60 + +p[1]; };
@@ -1163,6 +1208,12 @@
       return { icon: "✅", text: all ? "All targets done" : `T${r.hit} done`, open: !all };
     }
     return { icon: "⏳", text: "Open", open: true };
+  }
+
+  // </bot>
+  function markRecord(id, type, msgs) {
+    const log = loadLog(), r = log.find(x => x.id === id); if (!r) return;
+    applyUpdate(r, type, msgs); saveLog(log);
   }
 
   function renderLog() {
@@ -1265,7 +1316,7 @@
           else res.failed.push(`${ch}: ${friendlyError(x.description || "Error")}`);
         } catch { res.failed.push(`${ch}: internet ya Telegram se connect nahi hua`); }
       }
-      if (res.done.length) { const log = loadLog(), rr = log.find(x => x.id === id); if (rr) { rr.text = text; saveLog(log); } }
+      if (res.done.length) { const log = loadLog(), rr = log.find(x => x.id === id); if (rr) { rr.text = text; rr.u = Date.now(); saveLog(log); } }
       showHint("logHint", resultText(res, "badal gayi"), res.failed.length ? "err" : "ok");
       renderLog();
     };
@@ -1289,7 +1340,7 @@
       }
       ok ? res.done.push(ch) : res.failed.push(`${ch}: ${why}`);
     }
-    if (!res.failed.length) { saveLog(loadLog().filter(x => x.id !== id)); syncArchive([], id); }
+    if (!res.failed.length) { markDeleted([id]); saveLog(loadLog().filter(x => x.id !== id)); syncArchive([], id); }
     showHint("logHint", resultText(res, "se delete ho gayi"), res.failed.length ? "err" : "ok");
     renderLog();
   }
@@ -1363,12 +1414,15 @@
   });
 
   // ---- Agla trading din: "Kal phir" ko Shukravaar / chhutti se pehle "Somvaar ko phir" jaisa banao ----
+  // <bot>
   const FIXED_HOL = ["01-26", "05-01", "08-15", "10-02", "12-25"];   // har saal pakki tareekh wali NSE chhuttiyan
+  // </bot>
   const KEY_HOL = "tg_holidays";
   function holidaySet() { try { return new Set(JSON.parse(localStorage.getItem(KEY_HOL) || "[]")); } catch { return new Set(); } }
   fetch("./auto/schedule.json").then(r => r.json()).then(j => {
     localStorage.setItem(KEY_HOL, JSON.stringify([...(j.skipDates || []), ...(j.holidays || []).map(h => h.date)]));
   }).catch(() => { });   // internet na ho toh pichhli list
+  // <bot>
   function nextDayWord() {
     const H = holidaySet(), t = Date.parse(todayIST() + "T12:00:00Z");
     for (let i = 1; i <= 10; i++) {
@@ -1380,6 +1434,7 @@
   }
   const withDay = line => line && line.replace(/\bKal phir\b/g, `${nextDayWord()} phir`);
 
+  // </bot>
   // ---- Aaj ka summary ----
   let special = "";   // preview mein kaunsi khaas post hai ("close" ka time/result taaza hota rehta hai)
   function showSpecial(text, msg, quiet) {   // preview mein summary/close jaisi post, bina call record ke
@@ -1393,6 +1448,7 @@
     const ids = state.mode === "stock" ? ["sName", "sStrike", "sEntry", "sSL", "sT1", "sT2", "sT3", "sWhen"] : ["quick", "strike", "entry"];
     return ids.some(id => $(id).value.trim());
   }
+  // <bot>
   function closeText() {
     const W = getW(), s = daySummary();
     const date = new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
@@ -1400,6 +1456,7 @@
     return finish([`🔔 MARKET CLOSED | ${date}`, `⏰ ${nowIST()}`, "", good ? wl(W, "close") : null,
       ...(s ? ["", "📋 Aaj ki calls:", ...s.lines, "", s.tally] : []), "", withDay(wl(W, "closeEnd")), "", wl(W, "edu")], W);
   }
+  // </bot>
   const KEY_CLOSE = "tg_close_day";   // aaj ki close post ek hi baar apne aap banti hai
   function showClose(msg, quiet) { localStorage.setItem(KEY_CLOSE, todayIST()); showSpecial(closeText(), msg, quiet); special = "close"; }
   $("closeBtn").addEventListener("click", () => showClose("Market close post preview mein hai. Chahein toh badlo, phir Send dabao."));
@@ -1463,6 +1520,7 @@
       text = make(days.map(ds => { const s = daySummary(ds); return s ? `📅 ${dayLabel(ds)}: ${s.tally}` : null; }).filter(Boolean).concat(""));
     showSpecial(text, "Hafte ka summary preview mein aa gaya. Chahein toh badlo, phir Send dabao.");
   });
+  // <bot>
   function daySummary(day = todayIST()) {
     const recs = loadLog().filter(r => r.day === day).reverse();
     if (!recs.length) return null;
@@ -1487,6 +1545,7 @@
     return { lines, tally, count };
   }
 
+  // </bot>
   // ---- Roz ka poll (do alag poll, har ek apna yaad rakhta hai) ----
   const POLLS = {
     market: { key: "tg_poll", def: { intro: "", q: "Today Market Open 📊", opts: "Will open on call\nWill open on put\nWill open on flat", multi: false } },
@@ -2190,9 +2249,45 @@
     } catch { showHint("stkHint", "Internet ya Telegram se connect nahi hua.", "err"); }
   });
 
+  // ================= Telegram control bot se jodna =================
+  // Server par sirf calls, wording aur channel ke naam jaate hain. Token aur PIN kabhi nahi.
+  async function syncNow(first) {
+    const cfg = srvCfg(); if (!cfg || syncing) return false;
+    syncing = true;
+    try {
+      const mine = JSON.stringify({ W: getW(), chats: getChats(), stk: getStk().auto, hol: [...holidaySet()] });
+      const send = first || localStorage.getItem(KEY_SRVCFG) !== mine;   // settings sirf badalne par
+      const res = await fetch(cfg.url + "/sync", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + cfg.key },
+        body: JSON.stringify({ log: loadLog(), deleted: getDeleted(), ...(send ? { cfg: JSON.parse(mine) } : {}) }) });
+      if (!res.ok) throw new Error(res.status === 401 ? "Code galat ya purana hai, bot ko /app bhej kar naya lo." : `Server error ${res.status}`);
+      const j = await res.json();
+      if (send) localStorage.setItem(KEY_SRVCFG, mine);
+      const gone = new Set([...(j.deleted || []), ...getDeleted()]), before = loadLog(), map = new Map(before.map(r => [r.id, r]));
+      for (const r of j.log || []) map.set(r.id, map.has(r.id) ? mergeRec(map.get(r.id), r) : r);
+      const next = [...map.values()].filter(r => !gone.has(r.id)).sort((a, b) => b.at - a.at);
+      if (JSON.stringify(next) !== JSON.stringify(before)) {
+        saveLog(next, true); before.filter(r => gone.has(r.id)).forEach(r => syncArchive([], r.id)); renderLog();
+      }
+      showHint("srvHint", `✓ Juda hua hai (${nowIST()})`, "ok");
+      return true;
+    } catch (e) {
+      showHint("srvHint", /fetch|network/i.test(e.message) ? "Server se connect nahi hua, thodi der mein phir koshish hogi." : e.message, "err");
+      return false;
+    } finally { syncing = false; }
+  }
+  $("srvSave").addEventListener("click", async () => {
+    const m = $("srvCode").value.trim().match(/^(https:\/\/[^\s#\/]+|http:\/\/localhost:\d+)\/?#([a-f0-9]{40})$/);
+    if (!m) return showHint("srvHint", "Code sahi nahi. Bot ko /app bhejo aur poora code paste karo.", "err");
+    localStorage.setItem(KEY_SRV, JSON.stringify({ url: m[1], key: m[2] })); $("srvCode").value = "";
+    if (await syncNow(true)) toast("🤖 Bot jud gaya"); else localStorage.removeItem(KEY_SRV);
+  });
+  $("srvOff").addEventListener("click", () => { [KEY_SRV, KEY_SRVCFG].forEach(k => localStorage.removeItem(k)); showHint("srvHint", "Bot se hata diya. Calls app mein waisi hi hain."); });
+  setInterval(() => { if (!document.hidden) syncNow(); }, 30000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) syncNow(); });
+
   // ================= Backup / Restore =================
   // Token (lock wala bhi) aur PIN ki ginti file mein kabhi nahi jaati.
-  const NO_BACKUP = [KEY_T, KEY_ENC, KEY_FAIL, KEY_SEL];
+  const NO_BACKUP = [KEY_T, KEY_ENC, KEY_FAIL, KEY_SEL, KEY_SRV, KEY_SRVCFG];
   const canBackup = k => k.startsWith("tg_") && !NO_BACKUP.includes(k);
   $("bkSave").addEventListener("click", () => {
     const data = {};
@@ -2245,6 +2340,7 @@
   window.addEventListener("appinstalled", () => { $("installBtn").hidden = true; });
   loadCfg();
   autoClose();
+  syncNow();
 </script>
 </body>
 </html>

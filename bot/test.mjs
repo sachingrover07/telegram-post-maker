@@ -1,0 +1,107 @@
+// Nakli Telegram + nakli D1 par test: node bot/test.mjs   (asli channel par kuch nahi jata)
+// node bot/test.mjs --serve  → http://localhost:8787 par nakli server, app se jodkar dekhne ke liye
+import { DatabaseSync } from "node:sqlite";
+import { createServer } from "node:http";
+import assert from "node:assert/strict";
+import worker from "./worker.js";
+
+const RD = Date; let off = 0;
+const at = s => { off = RD.parse(s + ":00+05:30") - RD.now(); };
+globalThis.Date = class extends RD { constructor(...a) { a.length ? super(...a) : super(RD.now() + off); } static now() { return RD.now() + off; } };
+
+export function fakeD1() {
+  const db = new DatabaseSync(":memory:");
+  const mk = (q, a = []) => ({ bind: (...x) => mk(q, x),
+    async run() { return { meta: { changes: Number(db.prepare(q).run(...a).changes) } }; },
+    async first() { return db.prepare(q).get(...a) ?? null; }, async all() { return { results: db.prepare(q).all(...a) }; } });
+  return { prepare: q => mk(q), batch: async l => { for (const x of l) await x.run(); } };
+}
+let sent = [], mid = 0, broken = false;
+globalThis.fetch = async (u, o) => {
+  const [, token, method] = String(u).match(/bot([^/]+)\/(\w+)$/), body = JSON.parse(o.body);
+  await new Promise(r => setTimeout(r, 1));
+  sent.push({ token, method, ...body });
+  if (broken && token === "CH") return Response.json({ ok: false, description: "Bad Request: chat not found" });
+  return Response.json({ ok: true, result: { message_id: ++mid, username: "fake_bot" } });
+};
+const env = { CONTROL_TOKEN: "CTL", CHANNEL_TOKEN: "CH", OWNER_ID: "42", DB: fakeD1() };
+const B = "https://bot.test";
+const sha = async t => Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))).toString("hex").slice(0, 40);
+const hook = await sha("hook:CTL"), app = await sha("app:CTL");
+let uid = 0;
+const post = (u, secret = hook) => worker.fetch(new Request(B + "/tg", { method: "POST", headers: { "X-Telegram-Bot-Api-Secret-Token": secret }, body: JSON.stringify(u) }), env);
+const msg = (text, from = 42, id = ++uid) => post({ update_id: id, message: { text, from: { id: from }, chat: { id: from } } });
+const tap = (data, from = 42) => post({ update_id: ++uid, callback_query: { id: "q", data, from: { id: from }, message: { message_id: 1 } } });
+const sync = async (b, k = app) => { const r = await worker.fetch(new Request(B + "/sync", { method: "POST", headers: { Authorization: "Bearer " + k }, body: JSON.stringify(b) }), env); return { status: r.status, ...(await r.json()) }; };
+const chan = () => sent.filter(x => x.token === "CH" && x.method === "sendMessage"), own = () => sent.filter(x => x.token === "CTL" && x.method === "sendMessage");
+const btn = re => own().flatMap(x => (x.reply_markup?.inline_keyboard || []).flat()).filter(b => re.test(b.text)).at(-1)?.callback_data;
+const run = async f => { sent = []; await f(); };
+const go = async text => { await run(() => msg(text)); assert.equal(chan().length, 0, "pehle poochna chahiye: " + text); const s = btn(/Bhejo/); assert(s, "button nahi: " + text + " → " + own().at(-1)?.text); await run(() => tap(s)); return s; };
+
+if (process.argv.includes("--serve")) {
+  env.APP_ORIGIN = "http://localhost:8765";
+  createServer(async (q, s) => {
+    const c = []; for await (const x of q) c.push(x);
+    if (q.url === "/_key") return s.end(app);
+    if (q.url === "/_sent") return s.end(JSON.stringify(sent));
+    if (q.url === "/_msg") { await msg(Buffer.concat(c).toString()); return s.end("ok"); }
+    if (q.url === "/_tap") { const re = new RegExp(Buffer.concat(c).toString()); await tap(btn(re)); return s.end("ok"); }
+    const r = await worker.fetch(new Request("http://localhost:8787" + q.url, { method: q.method, headers: q.headers, ...(c.length ? { body: Buffer.concat(c) } : {}) }), env);
+    s.writeHead(r.status, Object.fromEntries(r.headers)); s.end(Buffer.from(await r.arrayBuffer()));
+  }).listen(8787, "127.0.0.1");
+} else {
+  at("2026-12-24T11:00");
+  // Suraksha
+  await run(() => msg("T1", 99)); assert.equal(sent.length, 0);
+  assert.equal((await post({ update_id: 9e6, message: { text: "/help", from: { id: 42 }, chat: { id: 42 } } }, "galat")).status, 403);
+  await run(() => post({ update_id: 9e6 + 1, message: { text: "/help", from: { id: 42 }, chat: { id: -5 } } })); assert.equal(sent.length, 0);
+  assert.equal((await sync({}, "x")).status, 401);
+  const setup = await (await worker.fetch(new Request(B + "/setup"), env)).text(); assert.match(setup, /✅ Control bot/);
+  assert.match(await (await worker.fetch(new Request(B + "/setup"), {})).text(), /baaki hai: CONTROL_TOKEN/);
+
+  // Nayi call: pehle preview, phir ek hi baar post
+  const s = await go("Nifty 25800 ce 120");
+  assert.deepEqual(chan().map(x => x.chat_id), ["@stockmarket2028", "@punjabi2028"]);
+  assert.match(chan()[0].text, /^<b>📊 NIFTY 25800 CE \| STUDY<\/b>\n⏰ 11:00 AM/); assert.match(chan()[0].text, /🎯T3 ₹210/);
+  await run(() => tap(s)); assert.equal(chan().length, 0);
+  // T1: seedha, reply mein; do tap ek saath = ek post; dobara wahi update_id = kuch nahi
+  const t1 = btn(/^T1/) || `u:t1:${(await sync({})).log[0].id}`;
+  await run(() => Promise.all([tap(t1), tap(t1)])); assert.equal(chan().length, 2); assert.match(chan()[0].text, /T1 DONE/); assert.equal(chan()[0].reply_parameters.message_id > 0, true);
+  let log = (await sync({})).log; assert.equal(log[0].hit, 1); assert.equal(log[0].moved, true);
+  await run(async () => { await msg("t2", 42, 777); await msg("t2", 42, 777); }); assert.equal(chan().length, 2);
+  // Baaki update pehle poochte hain
+  await run(() => msg("sl on cost")); assert.equal(btn(/Bhejo/), undefined);   // T1 ke baad pehle se cost par
+  // Doosri call: T1 kis ka?
+  await go("sensex 84800 pe 340"); await run(() => msg("T1")); assert.equal(chan().length, 2, "sirf Sensex bachi, seedha");
+  await go("Nifty 25900 PE 100"); await go("banknifty 59000 ce 300"); await run(() => msg("T1")); assert.equal(chan().length, 0); assert.match(own()[0].text, /kis call ka/);
+  await run(() => msg("T1 25900")); assert.equal(chan().length, 2); assert.match(chan()[0].text, /25900 PE/);
+  // Saare target, par doosri khuli hain → Profit booking nahi
+  await run(() => msg("t3 25800")); assert.match(chan()[0].text, /ALL TARGETS/); assert.equal(own().some(x => /PROFIT BOOKING/.test(x.text)), false);
+  await go("sl 59000"); assert.match(chan()[0].text, /SL HIT/); await go("exit 84800"); assert.match(chan()[0].text, /EXIT/);
+  await run(() => msg("t2 25900")); await run(() => msg("t3 25900")); assert.match(own().at(-1).text, /PROFIT BOOKING[\s\S]*Somvaar ko phir/);
+  await go("no entry 25800"); assert.match(chan()[0].text, /NO ENTRY AGAIN/);
+  await go("again nifty 25800 ce 110"); assert.match(chan()[0].text, /ENTRY AGAIN/); assert(chan()[0].reply_parameters);
+  await go("wait"); await go("ab lo"); await go("wait"); assert.equal(chan().length, 2);
+  await go("sl on cost"); assert.match(chan()[0].text, /SL ON COST/); await go("cost"); assert.match(chan()[0].text, /SL HIT AT COST/);
+  // Stock
+  await go("RELIANCE buy 2450 sl 2420 t 2480 2510 swing"); assert.match(chan()[0].text, /RELIANCE \| SWING[\s\S]*Holding/);
+  await go("tcs 4200 ce buy 45 sl 35 t 55"); assert.match(chan()[0].text, /TCS 4200 CE/);
+  await run(() => msg("reliance buy 2450 sl 2500 t 2480")); assert.match(own()[0].text, /SL < Entry/);
+  for (const bad of ["hello", "nifty 25800 120", "nifty 25800 ce", "nifty 84800 ce 100", "T1 99999"]) { await run(() => msg(bad)); assert.equal(btn(/Bhejo/), undefined, bad); assert.equal(chan().length, 0, bad); }
+  await go("policy"); at("2026-12-24T15:35"); await go("/close@x_bot"); assert.match(chan()[0].text, /MARKET CLOSED[\s\S]*25800/); at("2026-12-24T11:30");
+  // Channel fail ho toh call ka hit nahi badhta, dobara bhej sakte hain
+  await go("Nifty 26000 CE 100"); broken = true; await run(() => msg("T1 26000")); assert.match(own().at(-1).text, /❌/); broken = false;
+  await run(() => msg("T1 26000")); assert.match(chan()[0].text, /T1 DONE/);
+  // 30 minute purana preview
+  await run(() => msg("Nifty 26100 CE 100")); const old = btn(/Bhejo/); at("2026-12-24T12:10"); await run(() => tap(old)); assert.equal(chan().length, 0);
+  // Sync: app ki call bot mein, dono taraf ke update jude rahen, delete dono jagah
+  const rec = { id: "apprec1", at: Date.now(), day: "2026-12-24", call: { kind: "option", index: "NIFTY", opt: "CE", strike: "26200", entry: 80 }, text: "x", msgs: { "@a_test": 5 }, hit: 0, sl: false, cost: false, ups: [], u: Date.now() };
+  await sync({ log: [rec], cfg: { W: { edu: "MERA DISCLAIMER", bold: false, footers: { "@a_test": "JOIN" } }, chats: ["@a_test"], stk: "e:🎉", hol: [] } });
+  await run(() => msg("T1 26200")); assert.deepEqual(chan().map(x => x.chat_id), ["@a_test", "@a_test"]); assert.match(chan()[0].text, /MERA DISCLAIMER\n\nJOIN$/); assert.equal(chan()[0].parse_mode, undefined); assert.equal(chan()[0].reply_parameters.message_id, 5); assert.equal(chan()[1].text, "🎉");
+  let j = await sync({ log: [{ ...rec, noentry: true, u: rec.u - 5, ups: [{ type: "noentry", msgs: { "@a_test": 9 } }] }] }), m = j.log.find(x => x.id === "apprec1");
+  assert.equal(m.hit, 1); assert.equal(m.noentry, true); assert.equal(m.ups.length, 2);
+  assert.equal(JSON.stringify((await sync({ log: j.log })).log), JSON.stringify(j.log), "dobara sync se kuch na badle");
+  j = await sync({ deleted: ["apprec1"], log: [rec] }); assert(j.deleted.includes("apprec1")); assert(!j.log.some(x => x.id === "apprec1"));
+  await run(() => msg("/app")); assert.equal(own().at(-1).text, `${B}#${app}`);
+  console.log("✓ Saare test pass");
+}
