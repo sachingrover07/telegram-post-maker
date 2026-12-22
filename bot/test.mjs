@@ -89,6 +89,14 @@ if (process.argv.includes("--serve")) {
   await run(() => msg("reliance buy 2450 sl 2500 t 2480")); assert.match(own()[0].text, /SL < Entry/);
   for (const bad of ["hello", "nifty 25800 120", "nifty 25800 ce", "nifty 84800 ce 100", "T1 99999"]) { await run(() => msg(bad)); assert.equal(btn(/Bhejo/), undefined, bad); assert.equal(chan().length, 0, bad); }
   await go("policy"); at("2026-12-24T15:35"); await go("/close@x_bot"); assert.match(chan()[0].text, /MARKET CLOSED[\s\S]*25800/); at("2026-12-24T11:30");
+  // Taiyaar post: jaisi hai waisi, "sl"/"t1" jaise shabd hon toh bhi update na samjhe
+  const watch = "👀 STOCKS TO WATCH TODAY\n📅 22 December 2026\n\n🔹 Lupin\n🔹 HCL Tech\n\n📌 Ye stocks aaj focus me rahenge, levels ka wait karein.\n\n⚠️Educational purpose only.\nNot a buy/sell recommendation";
+  const insider = "📊 INSIDER / PROMOTER ACTIVITY\n📅 22 December 2026\n\n🔴 PROMOTER SELLING\n\n1️⃣ Nazara Technologies – ₹350 Cr\n🔹 Mitter Infotech LLP sold 33.23 lakh shares @ ₹375 (~₹125 Cr)\n\n🔴 A & B <group>\n\n⚠️Educational purpose only.";
+  for (const p of [watch, insider, "SL update\nNifty 25800 CE 120\nT1"]) {
+    await go(p); assert.equal(chan().length, 2);
+    assert.equal(chan()[0].text.replace(/<\/?b>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"), p);
+  }
+  await run(() => msg("a\nb\n" + "x".repeat(3900))); assert.equal(btn(/Bhejo/), undefined); assert.match(own()[0].text, /lambi/);
   // Channel fail ho toh call ka hit nahi badhta, dobara bhej sakte hain
   await go("Nifty 26000 CE 100"); broken = true; await run(() => msg("T1 26000")); assert.match(own().at(-1).text, /❌/); broken = false;
   await run(() => msg("T1 26000")); assert.match(chan()[0].text, /T1 DONE/);

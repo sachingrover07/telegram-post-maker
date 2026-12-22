@@ -156,6 +156,7 @@ function draftText(cfg, log, d) {   // bhejte waqt dobara banta hai, taaki time 
   const W = getW();
   if (d.kind === "new" || d.kind === "reentry") return buildFromCall(d.call, d.kind, nowIST());
   if (d.kind === "update") { const r = log.find(x => x.id === d.id); return r ? buildFromCall(r.call, d.type, nowIST()) : { err: "Yeh call ab nahi mili." }; }
+  if (d.kind === "raw") return d.text;   // aapki taiyaar post, jaisi hai waisi
   if (d.kind === "close") return closeText();
   return d.kind === "book" ? finish(["💰 PROFIT BOOKING", "", withDay(wl(W, "book")), "", wl(W, "edu")], W)
                            : finish(["📜 OUR CLEAR POLICY", "", wl(W, "policy"), "", wl(W, "edu")], W);
@@ -220,6 +221,9 @@ T1, T2, T3 → turant channel par
 SL, cost, SL on cost, exit, cancel, wait, ab lo, no entry → pehle poochega
 Ek se zyada call ho toh: T1 25800
 
+Taiyaar post (Stocks to Watch, news):
+yahan paste ya forward karo → poochkar channel par
+
 calls → aaj ki calls, buttons ke saath
 close → Market close post
 book → Profit booking post
@@ -235,6 +239,12 @@ async function onText(env, origin, raw) {
   }
   const cfg = await getCfg(env), log = await getLog(env);
   use(cfg, log);
+  // 3 ya zyada line = taiyaar post (Stocks to Watch, Insider Activity...), likho ya forward karo
+  if (raw.split("\n").filter(l => l.trim()).length >= 3) {
+    const text = raw.trim();
+    if (text.length > 3800) return say(env, `⚠️ Post bahut lambi hai (${text.length} akshar). 3800 tak rakho ya do hisson mein bhejo.`);
+    return ask(env, cfg, log, { kind: "raw", text });
+  }
   const m = t.match(/^\/?(close|book|policy)$/); if (m) return ask(env, cfg, log, { kind: m[1] });
   if (["/calls", "calls", "call", "list"].includes(t)) {
     const live = log.filter(isLive).slice(0, 15);
