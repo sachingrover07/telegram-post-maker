@@ -442,7 +442,7 @@
 
   <details class="card" id="wording">
     <summary>✍️ Post ki wording</summary>
-    <div class="rules" style="margin-top:8px">Koi line khaali chhodo toh woh post mein nahi aayegi. Apne aap save hota hai.</div>
+    <div class="rules" style="margin-top:8px">Koi line khaali chhodo toh woh post mein nahi aayegi. Apne aap save hota hai. "Kal phir" likha ho toh Shukravaar ya chhutti se pehle apne aap "Somvaar ko phir" jaisa ban jayega.</div>
     <div style="margin-top:10px"><label for="wChase">New call ki line</label><input id="wChase" class="w" data-k="chase"></div>
     <div style="margin-top:10px"><label for="wEdu">Disclaimer (har post mein)</label><input id="wEdu" class="w" data-k="edu"></div>
     <div style="margin-top:10px"><label for="wNotrec">New call ki aakhri line</label><input id="wNotrec" class="w" data-k="notrec"></div>
@@ -1127,7 +1127,10 @@
     else if (type === "wait") r.wait = true; else if (type === "go") r.wait = false;
     else if (type === "cancel") r.cancel = true; else if (type === "exit") r.exit = true;
     else if (type === "movesl") r.moved = true; else if (type === "noentry") r.noentry = true;
-    else r.hit = Math.max(r.hit, Number(type[1]));
+    else {
+      r.hit = Math.max(r.hit, Number(type[1]));
+      if (type === "t1" && derive(r.call).targets.length > 1) r.moved = true;   // T1 post mein "SL ab cost par" jata hai
+    }
     r.ups.push({ type, msgs });
     saveLog(log);
   }
@@ -1238,6 +1241,8 @@
     showHint("logHint", resultText(res), res.failed.length ? "err" : "ok");
     if (/^t\d$/.test(type)) await autoSticker(token, res.done, "logHint");
     sending = false; renderLog(); updateButtons();
+    if (res.done.length) afterTarget(id, type);
+    autoClose();
   }
 
   // ---- Edit / Delete bheji hui post ----
@@ -1357,23 +1362,71 @@
     showHint("logHint", `✓ ${list.length} calls ki Excel sheet download ho gayi.`, "ok");
   });
 
-  // ---- Aaj ka summary ----
-  function showSpecial(text, msg) {   // preview mein summary/close jaisi post, bina call record ke
-    $("out").value = text; summaryMode = true; dirty = false; updateButtons();
-    showHint("logHint", msg);
-    $("out").scrollIntoView({ behavior: "smooth", block: "center" });
+  // ---- Agla trading din: "Kal phir" ko Shukravaar / chhutti se pehle "Somvaar ko phir" jaisa banao ----
+  const FIXED_HOL = ["01-26", "05-01", "08-15", "10-02", "12-25"];   // har saal pakki tareekh wali NSE chhuttiyan
+  const KEY_HOL = "tg_holidays";
+  function holidaySet() { try { return new Set(JSON.parse(localStorage.getItem(KEY_HOL) || "[]")); } catch { return new Set(); } }
+  fetch("./auto/schedule.json").then(r => r.json()).then(j => {
+    localStorage.setItem(KEY_HOL, JSON.stringify([...(j.skipDates || []), ...(j.holidays || []).map(h => h.date)]));
+  }).catch(() => { });   // internet na ho toh pichhli list
+  function nextDayWord() {
+    const H = holidaySet(), t = Date.parse(todayIST() + "T12:00:00Z");
+    for (let i = 1; i <= 10; i++) {
+      const d = new Date(t + i * 864e5), ds = d.toISOString().slice(0, 10), wd = d.getUTCDay();
+      if (wd === 0 || wd === 6 || H.has(ds) || FIXED_HOL.includes(ds.slice(5))) continue;
+      return i === 1 ? "Kal" : ["", "Somvaar", "Mangalvaar", "Budhvaar", "Guruvaar", "Shukravaar"][wd] + " ko";
+    }
+    return "Kal";
   }
-  $("closeBtn").addEventListener("click", () => {
+  const withDay = line => line && line.replace(/\bKal phir\b/g, `${nextDayWord()} phir`);
+
+  // ---- Aaj ka summary ----
+  let special = "";   // preview mein kaunsi khaas post hai ("close" ka time/result taaza hota rehta hai)
+  function showSpecial(text, msg, quiet) {   // preview mein summary/close jaisi post, bina call record ke
+    $("out").value = text; summaryMode = true; dirty = false; special = ""; updateButtons();
+    showHint("logHint", msg);
+    if (!quiet) $("out").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  // Aap kuch likh ya bhej rahe ho toh apne aap wali post preview ko nahi chhedegi
+  function formBusy() {
+    if (sending || dirty || summaryMode || state.mode === "promo" || !$("pinModal").hidden || !$("editModal").hidden) return true;
+    const ids = state.mode === "stock" ? ["sName", "sStrike", "sEntry", "sSL", "sT1", "sT2", "sT3", "sWhen"] : ["quick", "strike", "entry"];
+    return ids.some(id => $(id).value.trim());
+  }
+  function closeText() {
     const W = getW(), s = daySummary();
     const date = new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
-    showSpecial(finish([`🔔 MARKET CLOSED | ${date}`, `⏰ ${nowIST()}`, "", wl(W, "close"),
-      ...(s ? ["", "📋 Aaj ki calls:", ...s.lines, "", s.tally] : []), "", wl(W, "closeEnd"), "", wl(W, "edu")], W),
-      "Market close post preview mein hai. Chahein toh badlo, phir Send dabao.");
-  });
+    const good = !s || s.count.t > s.count.sl;   // "achha profit" wali line tabhi jab target SL se zyada hon
+    return finish([`🔔 MARKET CLOSED | ${date}`, `⏰ ${nowIST()}`, "", good ? wl(W, "close") : null,
+      ...(s ? ["", "📋 Aaj ki calls:", ...s.lines, "", s.tally] : []), "", withDay(wl(W, "closeEnd")), "", wl(W, "edu")], W);
+  }
+  const KEY_CLOSE = "tg_close_day";   // aaj ki close post ek hi baar apne aap banti hai
+  function showClose(msg, quiet) { localStorage.setItem(KEY_CLOSE, todayIST()); showSpecial(closeText(), msg, quiet); special = "close"; }
+  $("closeBtn").addEventListener("click", () => showClose("Market close post preview mein hai. Chahein toh badlo, phir Send dabao."));
+  // 3:30 PM ke baad, aaj koi call bheji ho toh close post preview mein taiyaar (bhejna aapke haath mein)
+  function autoClose() {
+    if (special === "close" && summaryMode && !dirty && !sending) { $("out").value = closeText(); return; }
+    if (istMin() < 15 * 60 + 30 || localStorage.getItem(KEY_CLOSE) === todayIST() || formBusy() || !daySummary()) return;
+    showClose("🔔 Market band. Market close post preview mein taiyaar hai, dekh kar Send dabao.", true);
+    toast("🔔 Market close post taiyaar");
+  }
+  setInterval(autoClose, 15000);
+  // Intraday call ke saare target hue aur koi aur intraday call khuli nahi: Profit booking preview mein
+  function afterTarget(id, type) {
+    if (!/^t\d$/.test(type)) return;
+    const intra = r => r.call.kind === "option" || r.call.term === "INTRADAY";
+    const log = loadLog(), r = log.find(x => x.id === id);
+    if (!r || !intra(r) || r.hit < 2 || r.hit !== derive(r.call).targets.length || istMin() >= 15 * 60 + 30) return;
+    const h = $("logHint"), old = h.textContent, cls = h.className, add = m => { h.className = cls; h.textContent = (old ? old + "\n" : "") + m; };
+    const left = log.filter(x => x.id !== id && x.day === todayIST() && intra(x) && statusOf(x).open).length;
+    if (left) return add(`Abhi ${left} call khuli hai, isliye Profit booking post nahi banayi. Chahein toh 💰 dabayein.`);
+    if (formBusy()) return add("🎯 Saare target done. Profit booking post ke liye 💰 dabayein.");
+    $("bookBtn").click(); add("💰 Profit booking post preview mein taiyaar hai, dekh kar Send dabao.");
+  }
   // Poore din wali post: preview mein aati hai, Send dabane par hi jaati hai
   const dayPost = (btn, head, key, name) => $(btn).addEventListener("click", () => {
     const W = getW();
-    showSpecial(finish([head, "", wl(W, key), "", wl(W, "edu")], W), `${name} post preview mein hai. Chahein toh badlo, phir Send dabao.`);
+    showSpecial(finish([head, "", withDay(wl(W, key)), "", wl(W, "edu")], W), `${name} post preview mein hai. Chahein toh badlo, phir Send dabao.`);
   });
   dayPost("bookBtn", "💰 PROFIT BOOKING", "book", "Profit booking");
   dayPost("policyBtn", "📜 OUR CLEAR POLICY", "policy", "Our policy");
@@ -1918,6 +1971,7 @@
       if (kind === "summary") render(); else clearForm();
     }
     renderLog(); updateButtons();
+    if (res.done.length && kind === "update" && rec) afterTarget(rec.id, state.type);
   });
 
   // ================= Strike chain: ATM ke upar-neeche 10-10 strikes =================
@@ -2190,6 +2244,7 @@
   });
   window.addEventListener("appinstalled", () => { $("installBtn").hidden = true; });
   loadCfg();
+  autoClose();
 </script>
 </body>
 </html>
