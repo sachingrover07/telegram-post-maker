@@ -1228,7 +1228,9 @@
     const r = loadLog().find(x => x.id === id); if (!r) return;
     const text = buildFromCall(r.call, type, nowIST());
     if (typeof text !== "string") return showHint("logHint", text.err, "err");
-    const token = await getToken(`↪️ Reply: ${derive(r.call).label}\n➡️ ${getChats().join(", ")}\n\n${text}`);
+    // T1/T2/T3: PIN khula ho toh bina pooche seedha bhejo. Baaki updates pehle dikhte hain.
+    const direct = /^t\d$/.test(type) && unlocked && unlocked.until > Date.now() ? unlocked.token : null;
+    const token = direct || await getToken(`↪️ Reply: ${derive(r.call).label}\n➡️ ${getChats().join(", ")}\n\n${text}`);
     if (!token) return;
     sending = true; showHint("logHint", "Bhej raha hoon...");
     const res = await broadcast(token, text, { replyTo: r.msgs });
