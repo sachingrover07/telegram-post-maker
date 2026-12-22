@@ -349,7 +349,9 @@
       <button data-v="t3">T3 done</button>
       <button data-v="sl">SL hit</button>
       <button data-v="slcost">SL at cost</button>
+      <button data-v="movesl">🔄 SL on cost</button>
       <button data-v="reentry">🔁 Entry again</button>
+      <button data-v="noentry">⛔ No entry again</button>
       <button data-v="wait">✋ Wait</button>
       <button data-v="go">🟢 Ab lo</button>
       <button data-v="cancel">🚫 Cancel</button>
@@ -428,6 +430,8 @@
         <button class="btn alt small" id="summaryBtn">📊 Aaj ka summary</button>
         <button class="btn alt small" id="weekBtn">📅 Hafte ka summary</button>
         <button class="btn alt small" id="closeBtn">🔔 Market close</button>
+        <button class="btn alt small" id="bookBtn">💰 Profit booking</button>
+        <button class="btn alt small" id="policyBtn">📜 Our policy</button>
         <button class="btn alt small" id="xlBtn">📥 Excel</button>
       </div>
     </div>
@@ -447,6 +451,10 @@
     <div style="margin-top:10px"><label for="wGo">🟢 Ab lo wali line</label><input id="wGo" class="w" data-k="go"></div>
     <div style="margin-top:10px"><label for="wCancel">🚫 Cancel wali line</label><input id="wCancel" class="w" data-k="cancel"></div>
     <div style="margin-top:10px"><label for="wExit">🚪 Exit wali line</label><input id="wExit" class="w" data-k="exit"></div>
+    <div style="margin-top:10px"><label for="wMovesl">🔄 SL on cost wali line</label><input id="wMovesl" class="w" data-k="movesl"></div>
+    <div style="margin-top:10px"><label for="wNoentry">⛔ No entry again wali line</label><input id="wNoentry" class="w" data-k="noentry"></div>
+    <div style="margin-top:10px"><label for="wBook">💰 Profit booking message</label><textarea id="wBook" class="w" data-k="book" rows="4"></textarea></div>
+    <div style="margin-top:10px"><label for="wPolicy">📜 Our policy message</label><textarea id="wPolicy" class="w" data-k="policy" rows="5"></textarea></div>
     <div style="margin-top:10px"><label for="wPosDisc">💹 Positional: disclaimer line</label><input id="wPosDisc" class="w" data-k="posDisc"></div>
     <div style="margin-top:10px"><label for="wPosInfo">💹 Positional: 📢 wali line</label><input id="wPosInfo" class="w" data-k="posInfo"></div>
     <div style="margin-top:10px"><label for="wClose">🔔 Market close: upar ki line</label><input id="wClose" class="w" data-k="close"></div>
@@ -564,6 +572,10 @@
     go: "🟢 Ab entry le sakte hain.",
     cancel: "🚫 Yeh call cancel. Entry nahi leni, trade avoid karein.",
     exit: "🚪 Abhi ke price par trade se bahar nikal jaayein.",
+    movesl: "🔄 Stop Loss ko Cost Price par shift kar do.",
+    noentry: "⛔ Aaj koi fresh entry nahi lenge.",
+    book: "Aaj ke liye itna hi profit book karke trading band rakhein. Ab koi aur trade nahi lena.\n\nKal phir market open rahega. 😊",
+    policy: "Hum kisi ko VIP group join karne ke liye nahi kehte, na hi guaranteed profit ka koi claim karte hain.\n\nHamara purpose sirf genuine trading education aur market understanding share karna hai.",
     posDisc: "⚠️ For educational purposes only. Not investment advice. Please consult your financial advisor before trading.",
     posInfo: "📢 For Research Services, Stock Market Risks, Disclosures and Disclaimers, Investor Charter, Complaint Table, Grievances, MITC, Refund Policy, and Others.",
     close: "✅ Aaj achha profit hua, calls badhiya chali! 🎯🔥",
@@ -676,7 +688,7 @@
         d.whenLine, d.entryLine, d.slNew, "",
         wl(W, "edu"), wl(W, "notrec")], W);
     if (c.kind === "stock" && type !== "new") {
-      if ((type === "sl" || type === "slcost") && !d.hasE) return { err: "Is call mein Entry nahi thi." };
+      if (["sl", "slcost", "movesl"].includes(type) && !d.hasE) return { err: "Is call mein Entry nahi thi." };
       if (type === "sl" && !d.hasSL) return { err: "Is call mein SL nahi tha." };
     }
     if (type === "new" && c.kind === "stock" && c.term === "POSITIONAL" && !c.focus) {   // Positional ka apna format
@@ -709,6 +721,10 @@
       case "slcost":
         return finish([`⚪ ${d.label} | SL HIT AT COST`, "", d.entryLine, "🛑 No loss", `⏰ ${time}`, "",
           wl(W, "disc"), "", wl(W, "edu")], W);
+      case "movesl":
+        return finish([`🔄 ${d.label} | SL ON COST`, "", wl(W, "movesl"), "", d.entryLine, `🛑 New SL: ₹${d.E} (cost)`, `⏰ ${time}`, "", wl(W, "edu")], W);
+      case "noentry":
+        return finish([`⛔ ${d.label} | NO ENTRY AGAIN`, "", wl(W, "noentry"), `⏰ ${time}`, "", wl(W, "edu")], W);
       case "wait":
         return finish([`✋ ${d.label} | WAIT`, "", wl(W, "wait"), "", d.entryLine, `⏰ ${time}`, "", wl(W, "edu")], W);
       case "go":
@@ -1110,6 +1126,7 @@
     if (type === "sl") r.sl = true; else if (type === "slcost") r.cost = true;
     else if (type === "wait") r.wait = true; else if (type === "go") r.wait = false;
     else if (type === "cancel") r.cancel = true; else if (type === "exit") r.exit = true;
+    else if (type === "movesl") r.moved = true; else if (type === "noentry") r.noentry = true;
     else r.hit = Math.max(r.hit, Number(type[1]));
     r.ups.push({ type, msgs });
     saveLog(log);
@@ -1163,7 +1180,8 @@
       top.append(name, s);
       const meta = document.createElement("div"); meta.className = "meta";
       const when = new Date(r.at).toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" });
-      meta.textContent = `${d.E !== null ? "Entry ₹" + d.E : "Entry: market price"} ·${r.day === todayIST() ? "Aaj" : r.day} ${when} · ${Object.keys(r.msgs).length} channel`;
+      meta.textContent = `${d.E !== null ? "Entry ₹" + d.E : "Entry: market price"} ·${r.day === todayIST() ? "Aaj" : r.day} ${when} · ${Object.keys(r.msgs).length} channel`
+        + (r.moved ? " · 🔄 SL cost par" : "") + (r.noentry ? " · ⛔ No entry again" : "");
       const mini = document.createElement("div"); mini.className = "mini";
       const btn = (txt, cls, dis, fn) => { const b = document.createElement("button"); b.textContent = txt; b.className = cls; b.disabled = dis; b.onclick = fn; mini.append(b); };
       d.targets.forEach((_, i) => {
@@ -1171,11 +1189,13 @@
         btn(done ? `T${n} ✓` : `T${n} ✅`, "t" + (done ? " done" : ""), closed || done, () => sendUpdate(r.id, "t" + n));
       });
       if (d.hasSL !== false && d.hasE !== false) btn("SL ❌", "s", closed, () => sendUpdate(r.id, "sl"));
+      if (d.hasE !== false) btn(r.moved ? "SL on cost ✓" : "SL on cost 🔄", "", closed || !!r.moved, () => sendUpdate(r.id, "movesl"));
       if (d.hasE !== false) btn("Cost ⚪", "", closed, () => sendUpdate(r.id, "slcost"));
       if (!r.hit) btn(r.wait ? "Ab lo 🟢" : "Wait ✋", "", closed, () => sendUpdate(r.id, r.wait ? "go" : "wait"));
       if (!r.hit) btn("Cancel 🚫", "s", closed, () => sendUpdate(r.id, "cancel"));
       btn("Exit 🚪", "", closed, () => sendUpdate(r.id, "exit"));
       btn("Entry again 🔁", "", false, () => startReentry(r.id));
+      btn(r.noentry ? "No entry again ✓" : "No entry again ⛔", "", !!r.noentry, () => sendUpdate(r.id, "noentry"));
       btn("✏️", "", false, () => editRecord(r.id));
       btn("🗑", "", false, () => deleteRecord(r.id));
       it.append(top, meta, mini); box.append(it);
@@ -1348,6 +1368,13 @@
       ...(s ? ["", "📋 Aaj ki calls:", ...s.lines, "", s.tally] : []), "", wl(W, "closeEnd"), "", wl(W, "edu")], W),
       "Market close post preview mein hai. Chahein toh badlo, phir Send dabao.");
   });
+  // Poore din wali post: preview mein aati hai, Send dabane par hi jaati hai
+  const dayPost = (btn, head, key, name) => $(btn).addEventListener("click", () => {
+    const W = getW();
+    showSpecial(finish([head, "", wl(W, key), "", wl(W, "edu")], W), `${name} post preview mein hai. Chahein toh badlo, phir Send dabao.`);
+  });
+  dayPost("bookBtn", "💰 PROFIT BOOKING", "book", "Profit booking");
+  dayPost("policyBtn", "📜 OUR CLEAR POLICY", "policy", "Our policy");
   $("summaryBtn").addEventListener("click", () => {
     const s = daySummary();
     if (!s) return showHint("logHint", "Aaj koi call nahi bheji, summary nahi ban sakti.", "err");
@@ -1407,12 +1434,17 @@
 
   // ---- Roz ka poll (do alag poll, har ek apna yaad rakhta hai) ----
   const POLLS = {
-    market: { key: "tg_poll", def: { intro: "", q: "Today Market Open 📊", opts: "Will open on call\nWill open on put", multi: false } },
+    market: { key: "tg_poll", def: { intro: "", q: "Today Market Open 📊", opts: "Will open on call\nWill open on put\nWill open on flat", multi: false } },
     day: { key: "tg_poll_day", def: {
       intro: "🌟 Aaj Aapka Din Kaisa Raha?\n\nChaliye dosto, aaj ka din kaisa raha? 😊\n❤️ Khush raho, positive raho!\n\nApna experience poll mein share karo 👇",
       q: "📊 Aaj ka din kaisa raha?",
       opts: "🔥 Bahut Badhiya!\n😊 Achha Raha\n😐 Normal Tha\n😔 Thoda Mushkil Raha\n💪 Kal Aur Behtar Hoga!", multi: false } }
   };
+  // Phone mein purane do option save hon toh "flat" jod do; khud badle hue options ko nahi chhedna
+  try {
+    const p = JSON.parse(localStorage.getItem("tg_poll") || "null");
+    if (p && (p.opts || "").trim() === "Will open on call\nWill open on put") { p.opts = POLLS.market.def.opts; localStorage.setItem("tg_poll", JSON.stringify(p)); }
+  } catch { }
   let pollId = localStorage.getItem("tg_poll_pick") === "day" ? "day" : "market";
   function getPoll() { const P = POLLS[pollId]; try { return { ...P.def, ...JSON.parse(localStorage.getItem(P.key) || "{}") }; } catch { return { ...P.def }; } }
   function loadPoll() {

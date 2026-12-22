@@ -42,7 +42,7 @@
     "market": {
       "intro": "",
       "question": "Today Market Open 📊",
-      "options": ["Will open on call", "Will open on put"]
+      "options": ["Will open on call", "Will open on put", "Will open on flat"]
     },
     "day": {
       "intro": "🌟 Aaj Aapka Din Kaisa Raha?\n\nChaliye dosto, aaj ka din kaisa raha? 😊\n❤️ Khush raho, positive raho!\n\nApna experience poll mein share karo 👇",
