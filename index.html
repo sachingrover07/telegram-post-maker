@@ -1184,9 +1184,9 @@
         + (r.moved ? " · 🔄 SL cost par" : "") + (r.noentry ? " · ⛔ No entry again" : "");
       const mini = document.createElement("div"); mini.className = "mini";
       const btn = (txt, cls, dis, fn) => { const b = document.createElement("button"); b.textContent = txt; b.className = cls; b.disabled = dis; b.onclick = fn; mini.append(b); };
-      d.targets.forEach((_, i) => {
+      d.targets.forEach((v, i) => {
         const n = i + 1, done = n <= r.hit;
-        btn(done ? `T${n} ✓` : `T${n} ✅`, "t" + (done ? " done" : ""), closed || done, () => sendUpdate(r.id, "t" + n));
+        btn(`T${n} ₹${fmt(v)} ${done ? "✓" : "✅"}`, "t" + (done ? " done" : ""), closed || done, () => sendUpdate(r.id, "t" + n));
       });
       if (d.hasSL !== false && d.hasE !== false) btn("SL ❌", "s", closed, () => sendUpdate(r.id, "sl"));
       if (d.hasE !== false) btn(r.moved ? "SL on cost ✓" : "SL on cost 🔄", "", closed || !!r.moved, () => sendUpdate(r.id, "movesl"));
