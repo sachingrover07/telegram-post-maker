@@ -1,7 +1,7 @@
 ﻿// Offline support: page pehle internet se (taaki update turant mile), na mile toh save ki hui copy.
 // Telegram API ki requests ko yeh chhoota bhi nahi.
-const CACHE = "post-maker-v12";
-const FILES = ["./", "./index.html", "./manifest.webmanifest",
+const CACHE = "post-maker-v13";
+const FILES = ["./", "./index.html", "./manifest.webmanifest", "./stocks.json",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-maskable-512.png",
   "./icons/apple-touch-icon.png", "./icons/favicon-32.png"];
 
@@ -26,6 +26,13 @@ self.addEventListener("fetch", e => {
       caches.open(CACHE).then(c => c.put("./index.html", copy));
       return res;
     }).catch(() => caches.match("./index.html")));
+    return;
+  }
+  if (new URL(req.url).pathname.endsWith("/stocks.json")) {   // stock list: nayi pehle, internet na ho toh pichhli
+    e.respondWith(fetch(req).then(res => {
+      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+      return res;
+    }).catch(() => caches.match(req)));
     return;
   }
   // Icons/manifest: cache first

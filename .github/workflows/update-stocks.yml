@@ -1,0 +1,39 @@
+name: Stock list update (NSE)
+
+# Roz subah NSE ki list se stocks.json banata hai. Kuch badla ho tabhi commit hota hai.
+on:
+  schedule:
+    - cron: "30 2 * * 1-5"   # 8:00 AM IST, Som-Shukra (GitHub der kar sakta hai)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: update-stocks
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: NSE se list lo
+        run: node auto/update-stocks.mjs
+      - name: Badli ho toh save karo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- stocks.json; then echo "Koi badlaav nahi"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update NSE stock list" -- stocks.json
+          git pull --rebase
+          git push
+          # Bot ke commit se site apne aap nahi banti, isliye khud bolna padta hai
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
