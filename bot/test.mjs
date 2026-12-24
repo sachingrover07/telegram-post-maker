@@ -66,7 +66,7 @@ if (process.argv.includes("--serve")) {
   await run(() => tap(s)); assert.equal(chan().length, 0);
   // T1: seedha, reply mein; do tap ek saath = ek post; dobara wahi update_id = kuch nahi
   const t1 = btn(/^T1/) || `u:t1:${(await sync({})).log[0].id}`;
-  await run(() => Promise.all([tap(t1), tap(t1)])); assert.equal(chan().length, 2); assert.match(chan()[0].text, /T1 DONE/); assert.equal(chan()[0].reply_parameters.message_id > 0, true);
+  await run(() => Promise.all([tap(t1), tap(t1)])); assert.equal(chan().length, 2); assert.match(chan()[0].text, /T1 DONE[\s\S]*SHARE karo/); assert.equal(chan()[0].reply_parameters.message_id > 0, true);
   let log = (await sync({})).log; assert.equal(log[0].hit, 1); assert.equal(log[0].moved, true);
   await run(async () => { await msg("t2", 42, 777); await msg("t2", 42, 777); }); assert.equal(chan().length, 2);
   // Baaki update pehle poochte hain
@@ -76,7 +76,7 @@ if (process.argv.includes("--serve")) {
   await go("Nifty 25900 PE 100"); await go("banknifty 59000 ce 300"); await run(() => msg("T1")); assert.equal(chan().length, 0); assert.match(own()[0].text, /kis call ka/);
   await run(() => msg("T1 25900")); assert.equal(chan().length, 2); assert.match(chan()[0].text, /25900 PE/);
   // Saare target, par doosri khuli hain → Profit booking nahi
-  await run(() => msg("t3 25800")); assert.match(chan()[0].text, /ALL TARGETS/); assert.equal(own().some(x => /PROFIT BOOKING/.test(x.text)), false);
+  await run(() => msg("t3 25800")); assert.match(chan()[0].text, /ALL TARGETS[\s\S]*(exit|close)/); assert.equal(own().some(x => /PROFIT BOOKING/.test(x.text)), false);
   await go("sl 59000"); assert.match(chan()[0].text, /SL HIT/); await go("exit 84800"); assert.match(chan()[0].text, /EXIT/);
   await run(() => msg("t2 25900")); await run(() => msg("t3 25900")); assert.match(own().at(-1).text, /PROFIT BOOKING[\s\S]*Somvaar ko phir/);
   await go("no entry 25800"); assert.match(chan()[0].text, /NO ENTRY AGAIN/);
@@ -88,7 +88,7 @@ if (process.argv.includes("--serve")) {
   await go("tcs 4200 ce buy 45 sl 35 t 55"); assert.match(chan()[0].text, /TCS 4200 CE/);
   await run(() => msg("reliance buy 2450 sl 2500 t 2480")); assert.match(own()[0].text, /SL < Entry/);
   for (const bad of ["hello", "nifty 25800 120", "nifty 25800 ce", "nifty 84800 ce 100", "T1 99999"]) { await run(() => msg(bad)); assert.equal(btn(/Bhejo/), undefined, bad); assert.equal(chan().length, 0, bad); }
-  await go("policy"); at("2026-12-24T15:35"); await go("/close@x_bot"); assert.match(chan()[0].text, /MARKET CLOSED[\s\S]*25800/); at("2026-12-24T11:30");
+  await go("policy"); assert.match(chan()[0].text, /VIP group[\s\S]*ᴅɪsᴄʟᴀɪᴍᴇʀ[\s\S]*sᴇʙɪ/); at("2026-12-24T15:35"); await go("/close@x_bot"); assert.match(chan()[0].text, /MARKET CLOSED[\s\S]*25800/); at("2026-12-24T11:30");
   // Taiyaar post: jaisi hai waisi, "sl"/"t1" jaise shabd hon toh bhi update na samjhe
   const watch = "👀 STOCKS TO WATCH TODAY\n📅 22 December 2026\n\n🔹 Lupin\n🔹 HCL Tech\n\n📌 Ye stocks aaj focus me rahenge, levels ka wait karein.\n\n⚠️Educational purpose only.\nNot a buy/sell recommendation";
   const insider = "📊 INSIDER / PROMOTER ACTIVITY\n📅 22 December 2026\n\n🔴 PROMOTER SELLING\n\n1️⃣ Nazara Technologies – ₹350 Cr\n🔹 Mitter Infotech LLP sold 33.23 lakh shares @ ₹375 (~₹125 Cr)\n\n🔴 A & B <group>\n\n⚠️Educational purpose only.";

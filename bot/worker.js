@@ -33,7 +33,11 @@ const DEF_W = {
   movesl: "🔄 Stop Loss ko Cost Price par shift kar do.",
   noentry: "⛔ Aaj koi fresh entry nahi lenge.",
   book: "Aaj ke liye itna hi profit book karke trading band rakhein. Ab koi aur trade nahi lena.\n\nKal phir market open rahega. 😊",
-  policy: "Hum kisi ko VIP group join karne ke liye nahi kehte, na hi guaranteed profit ka koi claim karte hain.\n\nHamara purpose sirf genuine trading education aur market understanding share karna hai.",
+  policy: "Hum kisi ko VIP group join karne ke liye nahi kehte, na hi guaranteed profit ka koi claim karte hain.\n\nHamara purpose sirf genuine trading education aur market understanding share karna hai.\n\nᴅɪsᴄʟᴀɪᴍᴇʀ:-\n\n👉 ᴡᴇ ᴀʀᴇ ɴᴏᴛ sᴇʙɪ ʀᴇɢɪsᴛᴇʀᴇᴅ ᴀᴅᴠɪsᴏʀ.\n\n👉 ɪɴ ᴛʜɪs ᴄʜᴀɴɴᴇʟ, ᴀʟʟ ᴜᴘᴅᴀᴛᴇs/ᴘᴏsᴛs/ᴅɪsᴄᴜssɪᴏɴs ᴀʀᴇ ᴏɴʟʏ ғᴏʀ ᴇᴅᴜᴄᴀᴛɪᴏɴᴀʟ ᴀɴᴅ ʟᴇᴀʀɴɪɴɢ ᴘᴜʀᴘᴏsᴇ.\n\n👉 ᴀʟᴡᴀʏs ᴅᴏ ᴘᴀᴘᴇʀ ᴛʀᴀᴅɪɴɢ ɴᴏᴛ ʟɪᴠᴇ ᴏʀ ʀᴇᴀʟ ᴛʀᴀᴅɪɴɢ ᴏʀ ᴄᴏɴsᴜʟᴛ ʏᴏᴜʀ ғɪɴᴀɴᴄɪᴀʟ ᴀᴅᴠɪsᴏʀ ʙᴇғᴏʀᴇ ᴛᴀᴋɪɴɢ ᴀɴʏ ᴛʀᴀᴅᴇs ᴏʀ ɪɴᴠᴇsᴛᴍᴇɴᴛ ᴅᴇᴄɪsɪᴏɴs\n\n👉 ɢʀᴏᴜᴘ ᴀᴅᴍɪɴ ᴏʀ ᴍᴇᴍʙᴇʀs ᴀʀᴇ ɴᴏᴛ ʀᴇsᴘᴏɴsɪʙʟᴇ ғᴏʀ ᴀɴʏ ᴋɪɴᴅ ᴏғ ғɪɴᴀɴᴄɪᴀʟ ʟᴏssᴇs\n\n✅ ᴛʜɪs ᴄʜᴀɴɴᴇʟ ɪs ᴏɴʟʏ ғᴏʀ ᴇᴅᴜᴄᴀᴛɪᴏɴᴀʟ ᴘᴜʀᴘᴏsᴇ",
+  t1msg: "🔥 Pehla target aa gaya! Shandaar shuruaat!\n🎉 T1 done! Level ne badhiya kaam kiya!\n🚀 Zabardast move! Pehla padaav paar!\n💪 Sabar ka phal! T1 aa gaya!",
+  t2msg: "🔥🔥 Dusra target bhi aa gaya! Kya move hai!\n🚀 T2 bhi paar! Momentum zabardast!\n🎉 Ek aur target done! Plan par tike raho!\n💥 T2 done! Discipline ka kamaal!",
+  tallmsg: "🏆 Saare target done! Is trade se poora exit, study complete!\n🎉🔥 Full target achieved! Ab exit, naye level ka wait!\n🚀 Kamaal ka move! Aakhri target bhi done, trade yahin close!\n💯 Plan kiya, wait kiya, target aaya! Ab poora exit!",
+  share: "📢 Channel ko abhi apne dosto ke saath SHARE karo! 🙏\n❤️ Study pasand aayi? Channel ko SHARE karo, dosto ko bhi jodo!\n🔁 Ab ek kaam karo: channel ko apne trading group mein SHARE karo!\n🤝 Seekho aur sikhao! Channel ko dosto tak SHARE karo!",
   posDisc: "⚠️ For educational purposes only. Not investment advice. Please consult your financial advisor before trading.",
   posInfo: "📢 For Research Services, Stock Market Risks, Disclosures and Disclaimers, Investor Charter, Complaint Table, Grievances, MITC, Refund Policy, and Others.",
   close: "✅ Aaj achha profit hua, calls badhiya chali! 🎯🔥",
@@ -95,6 +99,13 @@ function finish(lines, W) {
   return out.join("\n");
 }
 const wl = (W, k) => ((W[k] || "").trim() ? W[k].trim() : null);
+// Har line ek message: call ke hisaab se ek chunta hai, taaki preview aur bheji hui post mein wahi rahe
+function pickLine(W, k, c, n = 0) {
+  const l = (W[k] || "").split("\n").map(x => x.trim()).filter(Boolean);
+  if (!l.length) return null;
+  const seed = [...`${c.index || c.name}${c.strike || ""}${c.opt || ""}${c.entry}`].reduce((h, x) => (h * 31 + x.charCodeAt(0)) >>> 0, 7);
+  return l[(seed + n) % l.length];
+}
 
 function buildFromCall(c, type, time) {
   const W = getW(), d = derive(c);
@@ -135,9 +146,10 @@ function buildFromCall(c, type, time) {
       if (tgt === undefined) return { err: `T${n} ka price bharo.` };
       const many = d.targets.length > 1;
       const head = n === d.targets.length && many ? "ALL TARGETS DONE" : `T${n} DONE`;
-      return finish([`✅ ${d.label} | ${head}`, "", d.entryLine,
+      const cheer = pickLine(W, many && n === d.targets.length ? "tallmsg" : `t${n}msg`, c);
+      return finish([`✅ ${d.label} | ${head}`, "", cheer, "", d.entryLine,
         `🎯 T${n} ₹${fmt(tgt)} achieved (+${pts(tgt)} pts)`, `⏰ ${time}`,
-        ...(n === 1 && many ? ["", `🔄 SL ab cost (₹${d.E}) par`] : []), "", wl(W, "edu")], W);
+        ...(n === 1 && many ? ["", `🔄 SL ab cost (₹${d.E}) par`] : []), "", pickLine(W, "share", c, n), "", wl(W, "edu")], W);
     }
     case "sl":
       return finish([`❌ ${d.label} | SL HIT`, "", d.entryLine, d.slHit, `⏰ ${time}`, "",
