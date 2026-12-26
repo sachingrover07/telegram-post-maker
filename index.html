@@ -1173,7 +1173,6 @@
   // ================= Card photo (levels ka chart) =================
   // Koi logo ya brand nahi. Levels asli call ke hain; price ka chart nahi dikhate.
   const KEY_CARD = "tg_card";
-  const THEME = { guruji: { bg: ["#0a1a33", "#040a16"], hi: "#ffd21f" }, sp: { bg: ["#06240f", "#020a05"], hi: "#8dfc1c" } };
   const guessBrand = ch => /sp|punjab/i.test(ch) ? "sp" : "guruji";
   const cardIsOn = () => localStorage.getItem(KEY_CARD) !== "0";
   const cardOk = (c, type) => { if (!c || c.focus || !/^(new|reentry|t[123])$/.test(type)) return false;
@@ -1187,36 +1186,40 @@
     const got = {}; await Promise.all(chats.map(async ch => { const r = await tg(token, "getChat", { chat_id: ch }).catch(() => null); if (r && r.ok && r.result.title) got[ch] = r.result.title; }));
     let s = {}; try { s = JSON.parse(localStorage.getItem(KEY_TITLES) || "{}"); } catch { } localStorage.setItem(KEY_TITLES, JSON.stringify({ ...s, ...got }));
   }
+  // Ticket jaisa card: call / buy hara, put / sell laal
   async function drawCard(c, type, ch) {
-    const B = THEME[guessBrand(ch)], d = derive(c), hit = type[0] === "t" ? +type[1] : 0, S = 1080;
+    const d = derive(c), hit = type[0] === "t" ? +type[1] : 0, S = 1080, W = "#ffffff", G = "#0b7a45", BG = "#e9e4d8", PAPER = "#fffdf7", MUTE = "#6b6557", INK = "#1b1a16";
+    const green = c.kind === "option" ? c.opt === "CE" : c.seg === "EQ" ? d.up : c.seg === "CE", col = green ? G : "#b3261e";
     const cv = document.createElement("canvas"); cv.width = cv.height = S;
     const x = cv.getContext("2d"), F = (w, s) => `${w} ${s}px Archivo, "Segoe UI", Roboto, system-ui, sans-serif`;
-    const say = (t, px, py, font, col, al = "left", max) => { x.font = font; x.fillStyle = col; x.textAlign = al; x.fillText(t, px, py, max); };
-    const box = (px, py, w, h, r, col) => { x.beginPath(); x.roundRect(px, py, w, h, r); x.fillStyle = col; x.fill(); };
-    const g = x.createLinearGradient(0, 0, 0, S); g.addColorStop(0, B.bg[0]); g.addColorStop(1, B.bg[1]); x.fillStyle = g; x.fillRect(0, 0, S, S);
     x.textBaseline = "middle";
-    say(titleOf(ch), 56, 121, F(800, 58), "#fff", "left", 560);
-    // Status
-    const all = d.targets.length, st = hit ? (hit === all && all > 1 ? "ALL TARGETS" : `T${hit} DONE`) : type === "reentry" ? "ENTRY AGAIN" : "NEW STUDY";
-    x.font = F(800, 38); const w = x.measureText(st).width + 56; box(S - 56 - w, 82, w, 74, 14, hit ? "#2fbf71" : B.hi); say(st, S - 56 - w / 2, 121, F(800, 38), hit ? "#fff" : "#08110a", "center");
-    say(d.label, 56, 282, F(800, 78), "#fff", "left", 968);
-    const pts = v => fmt(Math.round(Math.abs(v - c.entry) * 100) / 100);
-    say(hit ? `Level ₹${fmt(d.targets[hit - 1])}  |  +${pts(d.targets[hit - 1])} pts` : c.kind === "stock" ? `${c.term}  |  ${d.up ? "BUY" : "SELL"}` : `Intraday  |  ${c.opt === "CE" ? "CALL" : "PUT"}`, 56, 352, F(700, 42), hit ? "#4be38f" : "#a9b8c8");
-    // Levels: upar bada price, neeche chhota. Barabar doori, taaki likha hua ek doosre par na chadhe.
-    const lv = [{ n: "SL", v: d.sl, k: "s" }, { n: "ENTRY", v: c.entry, k: "e" }, ...d.targets.map((v, i) => ({ n: "T" + (i + 1), v, k: "t", i: i + 1 }))].sort((a, b) => b.v - a.v);
-    const top = 440, bot = 930, gap = (bot - top) / (lv.length - 1), yOf = l => top + gap * lv.indexOf(l);
-    const E = lv.find(l => l.k === "e"), SL = lv.find(l => l.k === "s"), last = lv.find(l => l.i === (hit || all)), X0 = 270, X1 = 720;
-    const zone = (a, b, col) => { const y = Math.min(yOf(a), yOf(b)); x.fillStyle = col; x.fillRect(X0, y, X1 - X0, Math.abs(yOf(a) - yOf(b))); };
-    zone(E, SL, "rgba(229,83,75,.22)"); zone(E, lv.find(l => l.i === all), "rgba(47,191,113,.13)"); if (hit) zone(E, last, "rgba(47,191,113,.42)");
-    for (const l of lv) {
-      const y = yOf(l), done = l.k === "t" && l.i <= hit, col = l.k === "s" ? "#ff6b62" : l.k === "e" ? "#fff" : "#4be38f";
-      x.strokeStyle = col; x.lineWidth = done || l.k === "e" ? 6 : 4; x.setLineDash(l.k === "e" || done ? [] : [16, 12]); x.beginPath(); x.moveTo(X0, y); x.lineTo(X1, y); x.stroke(); x.setLineDash([]);
-      say(l.n, 56, y, F(800, 44), col); say("₹" + fmt(l.v), 760, y, F(800, 54), col, "left", 210);
-      if (done) { x.beginPath(); x.arc(1000, y, 27, 0, 7); x.fillStyle = "#2fbf71"; x.fill(); x.strokeStyle = "#fff"; x.lineWidth = 7; x.beginPath(); x.moveTo(987, y + 1); x.lineTo(997, y + 11); x.lineTo(1014, y - 10); x.stroke(); }
-    }
-    x.fillStyle = "rgba(255,255,255,.07)"; x.fillRect(0, 990, S, 90);
-    say("Educational purpose only. Not SEBI registered.", 56, 1036, F(600, 30), "#c8d3de");
-    say(new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" }), S - 56, 1036, F(600, 30), "#c8d3de", "right");
+    // Lamba likha ho toh font chhota hota hai, dabta nahi
+    const say = (s, px, py, w, size, color, al = "left", max = S) => { x.font = F(w, size); while (size > 16 && x.measureText(s).width > max) x.font = F(w, --size); x.fillStyle = color; x.textAlign = al; x.fillText(s, px, py); };
+    const box = (px, py, w, h, r, fill, line) => { x.beginPath(); x.roundRect(px, py, w, h, r); if (fill) { x.fillStyle = fill; x.fill(); } if (line) { x.strokeStyle = line; x.lineWidth = 5; x.stroke(); } };
+    const dash = (y, color, lw, d) => { x.strokeStyle = color; x.lineWidth = lw; x.setLineDash(d); x.beginPath(); x.moveTo(100, y); x.lineTo(980, y); x.stroke(); x.setLineDash([]); };
+    x.fillStyle = BG; x.fillRect(0, 0, S, S); box(48, 48, 984, 984, 36, PAPER);
+    x.save(); x.beginPath(); x.roundRect(48, 48, 984, 984, 36); x.clip(); x.fillStyle = col; x.fillRect(48, 48, 984, 330); x.restore();
+    for (const cx of [48, 1032]) { x.beginPath(); x.arc(cx, 378, 34, 0, 7); x.fillStyle = BG; x.fill(); }
+    dash(378, PAPER, 8, [4, 18]);
+    // Upar: channel ka naam, status, contract
+    const all = d.targets.length, pts = v => fmt(Math.round(Math.abs(v - c.entry) * 100) / 100);
+    const st = hit ? (hit === all && all > 1 ? "ALL TARGETS" : `T${hit} DONE`) : type === "reentry" ? "ENTRY AGAIN" : "NEW STUDY";
+    say(titleOf(ch), 100, 112, 700, 42, W, "left", 530); box(650, 78, 330, 68, 34, W); say(st, 815, 113, 800, 36, col, "center", 290);
+    say(d.label, 100, 224, 800, 112, W, "left", 880);
+    say(hit ? `Target ${hit} done, +${pts(d.targets[hit - 1])} pts` : c.kind === "stock" ? `${c.term}, ${c.seg === "EQ" ? (d.up ? "Buy" : "Sell") : c.seg === "CE" ? "Call" : "Put"}` : `Intraday, ${c.opt === "CE" ? "Call" : "Put"}`, 100, 318, 700, 40, W, "left", 860);
+    // Beech: entry aur stop loss
+    say("Entry", 100, 466, 700, 40, MUTE); say("₹" + fmt(c.entry), 100, 566, 800, 132, INK, "left", 470);
+    say("Stop loss", 610, 466, 700, 40, MUTE); say("₹" + fmt(d.sl), 610, 566, 800, 96, "#c22b23", "left", 370);
+    dash(676, "#cfc8b8", 4, [14, 12]);
+    // Neeche: targets, jo pura hua woh hara
+    const w = (880 - 24 * (all - 1)) / all;
+    d.targets.forEach((v, i) => {
+      const a = 100 + i * (w + 24), m = a + w / 2, ok = i < hit;
+      box(a, 716, w, 206, 22, ok ? G : null, G); say("Target " + (i + 1), m, 766, 700, 36, ok ? W : G, "center", w - 24); say("₹" + fmt(v), m, ok ? 830 : 852, 800, 70, ok ? W : INK, "center", w - 32);
+      if (ok) { x.beginPath(); x.arc(m, 892, 19, 0, 7); x.fillStyle = W; x.fill(); x.strokeStyle = G; x.lineWidth = 5; x.beginPath(); x.moveTo(m - 9, 892); x.lineTo(m - 2, 899); x.lineTo(m + 9, 885); x.stroke(); }
+    });
+    say("Educational purpose only. Not SEBI registered.", 100, 980, 600, 28, MUTE);
+    say(new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" }), 980, 980, 600, 28, MUTE, "right");
     return cv;
   }
   async function cardBlobs(token, c, type, chats) {   // card na bane toh post bina photo ke jayegi
