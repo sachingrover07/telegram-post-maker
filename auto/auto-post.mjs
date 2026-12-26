@@ -36,7 +36,11 @@ const chans = TEST ? { guruji: [ADMIN || "admin"], sp: [ADMIN || "admin"] } : cf
 const allChats = [...new Set([...(chans.guruji || []), ...(chans.sp || [])])];
 if (!allChats.length) stop("schedule.json mein koi channel nahi, kuch nahi bheja.");
 
+// Kisi bhi post mein brand ka naam nahi jaana chahiye (sirf dikhne wala text; button ka link nahi)
+const BRAND_RX = /stock\s*market\s*guru|guru\s*ji|sp\s*trader|गुरु\s*जी|ਐਸ\s*ਪੀ\s*ਟ੍ਰੇਡਰ/i;
 async function tg(method, body) {
+  if (/^send/.test(method) && BRAND_RX.test([body.text, body.question, body.explanation, ...(body.options || []).map(o => o.text)].filter(Boolean).join("\n")))
+    return { ok: false, description: "post mein brand ka naam hai, isliye nahi bheji" };
   if (DRY) { console.log(process.env.DRY_FULL ? `[DRY] ${method} -> ${body.chat_id}\n${body.text || body.question + "\n" + JSON.stringify(body.options) + "\n" + (body.explanation || "")}\n` : `[DRY] ${method} -> ${body.chat_id}: ${String(body.text || body.question || "").split("\n")[0]}`); return { ok: true, result: { message_id: 1 } }; }
   const r = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
@@ -113,7 +117,11 @@ async function sendPromo() {
   for (const brand of ["guruji", "sp"]) {
     const P = cfg.promo[brand], chats = chans[brand] || [];
     if (!P || !chats.length || !P.texts.length) { console.log(`${brand}: channel ya wording nahi, chhod diya`); continue; }
-    const t = P.texts[day % P.texts.length].split("\n")
+    let raw = P.texts[day % P.texts.length];
+    // Naam wale link sirf button mein, text mein nahi
+    for (const k of ["insta", "yt", "web"]) if (BRAND_RX.test(P[k] || ""))
+      raw = raw.replace(new RegExp(`:[ \\t]*\\n[^\\n]*\\{${k}\\}[^\\n]*`, "g"), " 👇").split("\n").filter(l => !l.includes(`{${k}}`)).join("\n");
+    const t = raw.split("\n")
       .filter(l => !(/\{insta\}/.test(l) && !P.insta) && !(/\{yt\}/.test(l) && !P.yt) && !(/\{web\}/.test(l) && !P.web))
       .join("\n").replace(/\{insta\}/g, P.insta || "").replace(/\{yt\}/g, P.yt || "").replace(/\{web\}/g, P.web || "").replace(/\n{3,}/g, "\n\n").trim();
     const row = [];
@@ -265,7 +273,7 @@ async function youtube() {
       const t = cfg.videoText[brand].replace(/\{title\}/g, () => v.title).replace(/\{link\}/g, () => v.link);
       let done = 0;
       for (const ch of chans[brand] || []) {
-        const r = await msg(ch, t, { link_preview_options: { url: v.link, prefer_large_media: true }, reply_markup: { inline_keyboard: [[{ text: l === "hi" ? "▶️ Video dekho" : "▶️ Video dekho", url: v.link }]] } });
+        const r = await msg(ch, t, { reply_markup: { inline_keyboard: [[{ text: l === "hi" ? "▶️ Video dekho" : "▶️ Video dekho", url: v.link }]] } });
         report(ch, r); if (r.ok) done++;
       }
       if (!done) bad.add(v.id);   // agle run mein phir koshish
@@ -279,11 +287,11 @@ async function youtube() {
 async function members() {
   const st = loadState(), hist = st.hist || [], cur = {};
   const real = cfg.channels || {}, old = hist.filter(h => h.day < todayIST()).at(-1), out = [];
-  for (const [brand, name] of [["guruji", "📈 Guru Ji"], ["sp", "🦁 SP Trader"]]) for (const ch of real[brand] || []) {
+  for (const [brand, name] of [["guruji", "📈"], ["sp", "🦁"]]) for (const ch of real[brand] || []) {
     const r = await tg("getChatMemberCount", { chat_id: ch });
     if (!r.ok) { failed++; out.push(`✗ ${ch}: ${r.description || "Error"}`); continue; }
     const n = DRY ? 100 : r.result, was = old && old.n[ch]; cur[ch] = n;
-    out.push(`${name} (${ch}): ${n.toLocaleString("en-IN")} member${was === undefined || was === null ? "" : `, ${n === was ? "koi badlaav nahi" : n > was ? `🟢 +${n - was}` : `🔴 −${was - n}`} (${shortDate(old.day)} se)`}`);
+    out.push(`${name} ${ch}: ${n.toLocaleString("en-IN")} member${was === undefined || was === null ? "" : `, ${n === was ? "koi badlaav nahi" : n > was ? `🟢 +${n - was}` : `🔴 −${was - n}`} (${shortDate(old.day)} se)`}`);
   }
   if (Object.keys(cur).length) saveState({ hist: [...hist.filter(h => h.day !== todayIST()), { day: todayIST(), n: cur }].slice(-60) });
   await notify(`👥 HAFTE KI MEMBER REPORT\n📅 ${fullDate(todayIST())}\n\n${out.join("\n")}${old ? "" : "\n\nYeh pehli report hai. Kitne bade ya ghate, agle hafte se dikhega."}`);

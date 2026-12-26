@@ -468,7 +468,7 @@
     <div style="margin-top:10px"><label for="wClose">🔔 Market close: upar ki line</label><input id="wClose" class="w" data-k="close"></div>
     <div style="margin-top:10px"><label for="wCloseEnd">🔔 Market close: aakhri line</label><input id="wCloseEnd" class="w" data-k="closeEnd"></div>
     <div style="margin-top:10px"><label for="wFooter">Sabse neeche (khaali = kuch nahi)</label>
-      <input id="wFooter" class="w" data-k="footer" placeholder="Jaise: 👉 Join: t.me/stockmarketguruji07"></div>
+      <input id="wFooter" class="w" data-k="footer" placeholder="Jaise: 👉 Join: t.me/apnachannel"></div>
     <div style="margin-top:14px;font-weight:600;font-size:14px">🔗 Har channel ka apna join link</div>
     <div class="rules">Har post ke neeche us channel ki apni line lagegi (preview mein nahi dikhti).</div>
     <div id="chFooters"></div>
@@ -597,6 +597,9 @@
     return new Date().toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true });
   }
   const todayIST = (d = new Date()) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  // Kisi bhi post mein brand ka naam nahi jaana chahiye (button ka link alag baat hai, sirf dikhne wala text)
+  const BRAND_RX = /stock\s*market\s*guru|guru\s*ji|sp\s*trader|गुरु\s*जी|ਐਸ\s*ਪੀ\s*ਟ੍ਰੇਡਰ/i;
+  const NAME_ERR = "post mein Guru Ji / SP Trader ka naam hai, isliye nahi bheji. Naam hata kar dobara bhejo";
   const fmt = n => Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, "");
   // </bot>
   function showHint(id, msg, cls) { const h = $(id); h.className = "hint" + (cls ? " " + cls : ""); h.textContent = msg; }
@@ -1107,7 +1110,9 @@
     askPin(preview, !(unlocked && unlocked.until > Date.now()), title, okLabel);
 
   // ================= Telegram =================
+  const hasName = b => BRAND_RX.test([b.text, b.caption, b.question, b.explanation, ...(b.options || []).map(o => o.text || o)].filter(Boolean).join("\n"));
   async function tg(token, method, body) {
+    if (/^(send|edit)/.test(method) && hasName(body)) return { ok: false, description: NAME_ERR };
     const r = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
     });
@@ -1141,7 +1146,7 @@
         if (replyTo && replyTo[ch]) body.reply_parameters = { message_id: replyTo[ch], allow_sending_without_reply: true };
         let r = null;
         const pic = pics[ch];
-        if (pic && withFooter(text, ch).length <= 1000) {   // photo + caption; photo mana ho toh neeche sirf text
+        if (pic && !hasName(body) && withFooter(text, ch).length <= 1000) {   // photo + caption; photo mana ho toh neeche sirf text
           const fd = new FormData(), c = asCaption(body);
           for (const [k, v] of Object.entries(c)) fd.append(k, typeof v === "object" ? JSON.stringify(v) : String(v));
           fd.append("photo", pic, "card.jpg");
@@ -1753,6 +1758,7 @@
   // Photo ho toh photo + caption, warna sirf message. Caption 1000 se lamba ho toh photo alag, message alag.
   async function sendWithPhoto(token, slot, ch, text, extra = {}) {
     const ph = slot && getPhoto(slot);
+    if (hasName({ text })) return { ok: false, description: NAME_ERR };
     if (!ph) return tg(token, "sendMessage", { chat_id: ch, ...payload(text), ...extra });
     const long = text.length > 1000, p = payload(text);
     const base = { chat_id: ch, ...(long || !text ? {} : { caption: p.text, ...(p.parse_mode ? { parse_mode: p.parse_mode } : {}), ...extra }) };
@@ -1894,9 +1900,9 @@
       yt: "https://www.youtube.com/@stockmarketguruji07",
       web: "https://stockmarketguruji.co.in/",
       text: [
-        "🌐 Stock Market Guru Ji ki website LIVE hai!\n\n👉 {web}\n\nFree mein kya milega:\n📊 Daily Market Recap: NIFTY, BANKNIFTY, top gainers aur losers\n🔎 Stock Screener aur PCR (din ke ant ka data)\n🧮 IV aur Greeks, Brokerage aur SIP Calculator\n📅 Market Holidays aur Expiry Calendar\n📖 Share market ke 100+ shabd aasaan bhasha mein\n🎓 Free lessons, Hindi aur English dono mein\n\n📸 Instagram: {insta}\n▶️ YouTube: {yt}\n\n🔖 Website save kar lo, roz kaam aayegi!\n\n⚠️Educational purpose only.",
-        "🔥 Stock Market Guru Ji se har jagah judiye!\n\n📸 Instagram par FOLLOW karein:\n👉 {insta}\n\n▶️ YouTube par SUBSCRIBE karein:\n👉 {yt}\n\n🌐 Website par free tools aur lessons:\n👉 {web}\n\n📊 Daily market update, option study aur trading ki seekh, sab ek jagah.\n🔔 Notification ON rakhein, koi update miss na ho!\n\n⚠️Educational purpose only.",
-        "📈 Aaj market kaisa raha? Ek page par dekho!\n\n🌐 Website: {web}\n✅ Roz shaam ka Market Recap\n✅ Free calculators: IV, Brokerage, SIP\n✅ Hindi aur English dono mein\n\nStock Market Guru Ji ko follow karo 👇\n📸 Instagram: {insta}\n▶️ YouTube: {yt}\n\n⚠️Educational purpose only.",
+        "🌐 Hamari website LIVE hai!\n\n👉 {web}\n\nFree mein kya milega:\n📊 Daily Market Recap: NIFTY, BANKNIFTY, top gainers aur losers\n🔎 Stock Screener aur PCR (din ke ant ka data)\n🧮 IV aur Greeks, Brokerage aur SIP Calculator\n📅 Market Holidays aur Expiry Calendar\n📖 Share market ke 100+ shabd aasaan bhasha mein\n🎓 Free lessons, Hindi aur English dono mein\n\n📸 Instagram: {insta}\n▶️ YouTube: {yt}\n\n🔖 Website save kar lo, roz kaam aayegi!\n\n⚠️Educational purpose only.",
+        "🔥 Hamare saath har jagah judiye!\n\n📸 Instagram par FOLLOW karein:\n👉 {insta}\n\n▶️ YouTube par SUBSCRIBE karein:\n👉 {yt}\n\n🌐 Website par free tools aur lessons:\n👉 {web}\n\n📊 Daily market update, option study aur trading ki seekh, sab ek jagah.\n🔔 Notification ON rakhein, koi update miss na ho!\n\n⚠️Educational purpose only.",
+        "📈 Aaj market kaisa raha? Ek page par dekho!\n\n🌐 Website: {web}\n✅ Roz shaam ka Market Recap\n✅ Free calculators: IV, Brokerage, SIP\n✅ Hindi aur English dono mein\n\nHumein follow karo 👇\n📸 Instagram: {insta}\n▶️ YouTube: {yt}\n\n⚠️Educational purpose only.",
         "🙏 Namaste dosto!\n\nAgar aapko yahan ki study posts pasand aati hain, to hamare saath yahan bhi judiye 💙\n\n📸 Instagram par FOLLOW: {insta}\n▶️ YouTube par SUBSCRIBE: {yt}\n🌐 Free tools aur lessons: {web}\n\n🔔 Bell icon dabana mat bhoolna!\n\n⚠️Educational purpose only."
       ].join("\n\n---\n\n"),
       btns: true, pin: false
@@ -1907,8 +1913,8 @@
       web: "https://stockmarketguruji.co.in/",
       text: [
         "🌐 Share market sikhan layi website LIVE hai!\n\n👉 {web}\n\nFree vich ki milega:\n📊 Daily Market Recap: NIFTY, BANKNIFTY, top gainers te losers\n🔎 Stock Screener te PCR (din de ant da data)\n🧮 IV te Greeks, Brokerage te SIP Calculator\n📅 Market Holidays te Expiry Calendar\n📖 Share market de 100+ shabad saukhi bhasha vich\n🎓 Free lessons, Hindi te English dohan vich\n\n📸 Instagram: {insta}\n▶️ YouTube: {yt}\n\n🔖 Website save kar lo, roz kamm aaugi!\n\n⚠️Educational purpose only.",
-        "🔥 SP Trader Punjabi naal har jagah judo!\n\n📸 Instagram te FOLLOW karo:\n👉 {insta}\n\n▶️ YouTube te SUBSCRIBE karo:\n👉 {yt}\n\n🌐 Website te free tools te lessons:\n👉 {web}\n\n📊 Trading di seekh, market update te option study, sab ik jagah.\n🔔 Notification ON rakho, koi update miss na hove!\n\n⚠️Educational purpose only.",
-        "📈 Ajj market kiven reha? Ik page te dekho!\n\n🌐 Website: {web}\n✅ Roz shaam da Market Recap\n✅ Free calculators: IV, Brokerage, SIP\n✅ Hindi te English dohan vich\n\nSP Trader Punjabi nu follow karo 👇\n📸 Instagram: {insta}\n▶️ YouTube: {yt}\n\n⚠️Educational purpose only.",
+        "🔥 Sade naal har jagah judo!\n\n📸 Instagram te FOLLOW karo:\n👉 {insta}\n\n▶️ YouTube te SUBSCRIBE karo:\n👉 {yt}\n\n🌐 Website te free tools te lessons:\n👉 {web}\n\n📊 Trading di seekh, market update te option study, sab ik jagah.\n🔔 Notification ON rakho, koi update miss na hove!\n\n⚠️Educational purpose only.",
+        "📈 Ajj market kiven reha? Ik page te dekho!\n\n🌐 Website: {web}\n✅ Roz shaam da Market Recap\n✅ Free calculators: IV, Brokerage, SIP\n✅ Hindi te English dohan vich\n\nSanu follow karo 👇\n📸 Instagram: {insta}\n▶️ YouTube: {yt}\n\n⚠️Educational purpose only.",
         "🙏 Sat Sri Akal dosto!\n\nJe tuhanu ethe diyan posts changiyan lagdiyan ne, taan sade naal ethe vi judo 💙\n\n📸 Instagram te FOLLOW: {insta}\n▶️ YouTube te SUBSCRIBE: {yt}\n🌐 Free tools te lessons: {web}\n\n🔔 Bell icon dabauna na bhullna!\n\n⚠️Educational purpose only."
       ].join("\n\n---\n\n"),
       btns: true, pin: false
@@ -1939,8 +1945,13 @@
   const variants = P => P.text.split(/\n\s*-{3,}\s*\n/).map(t => t.trim()).filter(Boolean);
   const varIndex = P => { const n = variants(P).length; return n ? (P.next || 0) % n : 0; };
   // Link khaali ho toh uski line post se hata do
+  // Pehle se save wording mein bhi naam badlo. Jis link mein brand ka naam ho woh text mein nahi, sirf neeche ke button mein.
+  const NAME_FIX = [["Stock Market Guru Ji ki website LIVE hai!", "Hamari website LIVE hai!"], ["Stock Market Guru Ji se har jagah judiye!", "Hamare saath har jagah judiye!"], ["Stock Market Guru Ji ko follow karo 👇", "Humein follow karo 👇"], ["SP Trader Punjabi naal har jagah judo!", "Sade naal har jagah judo!"], ["SP Trader Punjabi nu follow karo 👇", "Sanu follow karo 👇"]];
+  const named = P => ["insta", "yt", "web"].filter(k => BRAND_RX.test(fixUrl(P[k])));
   function promoText(P) {
-    const t = variants(P)[varIndex(P)] || "";
+    let t = variants(P)[varIndex(P)] || "";
+    for (const [a, b] of NAME_FIX) t = t.replaceAll(a, b);
+    for (const k of named(P)) t = t.replace(new RegExp(`:[ \\t]*\\n[^\\n]*\\{${k}\\}[^\\n]*`, "g"), " 👇").split("\n").filter(l => !l.includes(`{${k}}`)).join("\n");
     return t.split("\n").filter(l => !(/\{insta\}/.test(l) && !fixUrl(P.insta)) && !(/\{yt\}/.test(l) && !fixUrl(P.yt)) && !(/\{web\}/.test(l) && !fixUrl(P.web)))
       .join("\n").replace(/\{insta\}/g, fixUrl(P.insta)).replace(/\{yt\}/g, fixUrl(P.yt)).replace(/\{web\}/g, fixUrl(P.web)).replace(/\n{3,}/g, "\n\n").trim();
   }
@@ -1962,7 +1973,7 @@
     const P = getPromo(), n = variants(P).length;
     $("prPreview").textContent = promoText(P);
     $("prVar").textContent = n > 1 ? `Wording ${varIndex(P) + 1} / ${n} (agli baar ${(varIndex(P) + 1) % n + 1})` : "";
-    btnPreview("prBtnPreview", P.btns ? promoButtons(P) : []);
+    btnPreview("prBtnPreview", P.btns || named(P).length ? promoButtons(P) : []);
   }
   // Pehli baar: naam mein "sp"/"punjab" wale channel SP ke, baaki Guru Ji ke
   const promoChats = (P, b = prBrand) => { const all = getChats();
@@ -1997,7 +2008,7 @@
       const P = getPromo(b), text = promoText(P), chats = promoChats(P, b);
       if (!text) return showHint("prHint", `${BRAND_NAME[b]}: post khaali hai.`, "err");
       if (!chats.length) return showHint("prHint", `${BRAND_NAME[b]}: kam se kam ek channel chuno.`, "err");
-      plan.push({ b, P, text, chats, btns: P.btns ? promoButtons(P) : [], photo: !!getPhoto("promo_" + b) });
+      plan.push({ b, P, text, chats, btns: P.btns || named(P).length ? promoButtons(P) : [], photo: !!getPhoto("promo_" + b) });
     }
     const token = await getToken(plan.map(j => `📣 ${BRAND_NAME[j.b]}${j.photo ? " 🖼" : ""}\n➡️ ${j.chats.join(", ")}\n\n${j.text}` +
       (j.btns.length ? "\n" + j.btns.map(r => "[ " + r.map(x => x.text).join(" ] [ ") + " ]").join("\n") : "")).join("\n\n━━━━━━━━━━\n\n"),
@@ -2066,9 +2077,9 @@
     const token = await getToken(`🎬 ${BRAND_NAME[vdBrand]}\n➡️ ${chats.join(", ")}\n\n${text}`, "🔒 PIN daalkar video post bhejein", "🚀 Bhejo");
     if (!token) return;
     sending = true; showHint("vdHint", "Bhej raha hoon...");
-    // Is post mein link ka bada preview (thumbnail) dikhe
+    // Link ka preview band: usmein YouTube / Instagram channel ka naam dikh jata hai
     const res = await sendJobs(token, chats.map(ch => ({ ch, text, extra: {
-      reply_markup: { inline_keyboard: videoButton() }, link_preview_options: { url: link, prefer_large_media: true, show_above_text: false } } })));
+      reply_markup: { inline_keyboard: videoButton() }, link_preview_options: { is_disabled: true } } })));
     sending = false;
     showHint("vdHint", resultText(res), res.failed.length ? "err" : "ok");
     if (!res.failed.length) { $("vdLink").value = ""; $("vdTitle").value = ""; renderVideo(); }

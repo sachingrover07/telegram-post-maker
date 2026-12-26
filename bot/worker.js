@@ -20,6 +20,9 @@ function nowIST() {
   return new Date().toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true });
 }
 const todayIST = (d = new Date()) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+// Kisi bhi post mein brand ka naam nahi jaana chahiye (button ka link alag baat hai, sirf dikhne wala text)
+const BRAND_RX = /stock\s*market\s*guru|guru\s*ji|sp\s*trader|गुरु\s*जी|ਐਸ\s*ਪੀ\s*ਟ੍ਰੇਡਰ/i;
+const NAME_ERR = "post mein Guru Ji / SP Trader ka naam hai, isliye nahi bheji. Naam hata kar dobara bhejo";
 const fmt = n => Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, "");
 
 const DEF_W = {
@@ -342,6 +345,8 @@ const say = (env, text, keys) => tg(env.CONTROL_TOKEN, "sendMessage", { chat_id:
   ...(keys ? { reply_markup: { inline_keyboard: keys } } : {}) });
 async function broadcast(env, cfg, text, { replyTo, pin, chats } = {}) {
   const res = { done: [], failed: [], msgs: {} };
+  use(cfg);
+  if (BRAND_RX.test([text, ...(chats || chatsOf(cfg)).map(ch => withFooter("", ch))].join("\n"))) { res.failed.push(NAME_ERR); return res; }
   for (const ch of chats || chatsOf(cfg)) {
     try {
       use(cfg);
@@ -369,6 +374,7 @@ const whenText = at => new Date(at).toLocaleString("en-IN", { timeZone: "Asia/Ko
 async function addSched(env, { id, at, chats, text }) {
   if (!/^[a-z0-9-]{4,40}$/.test(id || "")) return "id galat hai";
   if (typeof text !== "string" || !text.trim() || text.length > 3800) return "Post khaali ya bahut lambi hai (3800 akshar tak).";
+  if (BRAND_RX.test(text)) return NAME_ERR;
   if (!Array.isArray(chats) || !chats.length || chats.length > 20 || !chats.every(c => typeof c === "string" && c.length < 100)) return "Channel chuno.";
   if (!Number.isFinite(at) || at < Date.now() || at > Date.now() + 90 * 864e5) return "Time aage ka hona chahiye (90 din tak).";
   await env.DB.prepare("INSERT OR IGNORE INTO sched (id, at, st, chats, text) VALUES (?, ?, 0, ?, ?)").bind(id, at, JSON.stringify(chats), text.trim()).run();

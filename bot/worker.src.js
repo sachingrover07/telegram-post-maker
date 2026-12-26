@@ -62,6 +62,8 @@ const say = (env, text, keys) => tg(env.CONTROL_TOKEN, "sendMessage", { chat_id:
   ...(keys ? { reply_markup: { inline_keyboard: keys } } : {}) });
 async function broadcast(env, cfg, text, { replyTo, pin, chats } = {}) {
   const res = { done: [], failed: [], msgs: {} };
+  use(cfg);
+  if (BRAND_RX.test([text, ...(chats || chatsOf(cfg)).map(ch => withFooter("", ch))].join("\n"))) { res.failed.push(NAME_ERR); return res; }
   for (const ch of chats || chatsOf(cfg)) {
     try {
       use(cfg);
@@ -89,6 +91,7 @@ const whenText = at => new Date(at).toLocaleString("en-IN", { timeZone: "Asia/Ko
 async function addSched(env, { id, at, chats, text }) {
   if (!/^[a-z0-9-]{4,40}$/.test(id || "")) return "id galat hai";
   if (typeof text !== "string" || !text.trim() || text.length > 3800) return "Post khaali ya bahut lambi hai (3800 akshar tak).";
+  if (BRAND_RX.test(text)) return NAME_ERR;
   if (!Array.isArray(chats) || !chats.length || chats.length > 20 || !chats.every(c => typeof c === "string" && c.length < 100)) return "Channel chuno.";
   if (!Number.isFinite(at) || at < Date.now() || at > Date.now() + 90 * 864e5) return "Time aage ka hona chahiye (90 din tak).";
   await env.DB.prepare("INSERT OR IGNORE INTO sched (id, at, st, chats, text) VALUES (?, ?, 0, ?, ?)").bind(id, at, JSON.stringify(chats), text.trim()).run();

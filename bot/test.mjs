@@ -129,5 +129,8 @@ if (process.argv.includes("--serve")) {
   await later("5/1 3:30 pm"); assert.match(own().at(-1).text, /5 Jan.*3:30/i); await run(() => msg("schedule")); assert.match(own()[0].text, /LATER POST/);
   at("2027-01-05T15:30"); await run(tick); assert.equal(chan().length, 1); assert.match(chan()[0].text, /LATER POST/);
   await run(() => msg("9:15")); assert.match(own().at(-1).text, /Samajh nahi aaya/); await run(() => msg("Nifty 25800 CE 120")); assert.equal(btn(/Baad mein/), undefined);
+  // Brand ka naam kisi post mein nahi
+  for (const p of ["Stock Market Guru Ji\nek\ndo", "ek\ndo\nt.me/stockmarketguruji07", "SP  Trader\nek\ndo"]) { await run(() => msg(p)); const s = btn(/Bhejo/); await run(() => tap(s)); assert.equal(chan().length, 0, p); assert.match(own().at(-1).text, /naam hai/); }
+  assert.match((await sch({ op: "add", id: "naam1", at: Date.now() + 36e5, chats: ["@a_test"], text: "guruji" })).err, /naam hai/);
   console.log("✓ Saare test pass");
 }
