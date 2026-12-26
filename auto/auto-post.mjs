@@ -1,15 +1,19 @@
 // Apne aap post: GitHub Actions isse time par chalata hai.
+// Naye kaam: morning | recap | quiz | seekh | youtube | members   (schedule.json ki "jobs" mein false = band)
+// TEST_TO_ME=1: sab kuch sirf ADMIN_CHAT_ID ko, channel par kuch nahi
 // Kaam: market_poll | promo | day_poll | holiday_notice | check (kuch post nahi karta) | find_me (Start dabane wale ki ID, encrypt karke)   (node auto/auto-post.mjs <kaam>)
 // Token sirf GitHub Secret TELEGRAM_BOT_TOKEN se aata hai, kabhi print nahi hota.
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { publicEncrypt, constants } from "node:crypto";
+import { QUIZ, SEEKH } from "./content.mjs";
+import { indices, movers, expiries, ytVideos } from "./market.mjs";
 
 const job = process.argv[2];
 const cfg = JSON.parse(readFileSync(new URL("./schedule.json", import.meta.url), "utf8"));
 const token = process.env.TELEGRAM_BOT_TOKEN || "";
 const DRY = process.env.DRY_RUN === "1";
 const ADMIN = (process.env.ADMIN_CHAT_ID || "").trim();   // report yahan jayegi (GitHub Secret)
-const JOB_NAME = { holiday_notice: "🏖 Holiday notice", market_poll: "📊 Market open poll", promo: "📣 Promo", day_poll: "🌟 Din kaisa raha poll", check: "🔎 Check", find_me: "🔎 ID" };
+const JOB_NAME = { holiday_notice: "🏖 Holiday notice", market_poll: "📊 Market open poll", promo: "📣 Promo", day_poll: "🌟 Din kaisa raha poll", morning: "🌅 Subah ka post", recap: "📊 Market recap", quiz: "🧠 Quiz", seekh: "📖 Aaj ki seekh", youtube: "🎬 Naya video", members: "👥 Member report", check: "🔎 Check", find_me: "🔎 ID" };
 const nowIST = () => new Date().toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true });
 const lines = [];   // report ki lines
 
@@ -20,17 +24,20 @@ const stop = async (msg, tell = false) => {
   process.exit(0);
 };
 
-if (!["market_poll", "promo", "day_poll", "holiday_notice", "check", "find_me"].includes(job)) { console.error("Kaam galat: " + job); process.exit(1); }
+if (!JOB_NAME[job]) { console.error("Kaam galat: " + job); process.exit(1); }
 if (!cfg.enabled && job !== "check") stop("schedule.json mein enabled false hai, kuch nahi bheja.");
+if ((cfg.jobs || {})[job] === false && !process.env.TEST_TO_ME) await stop(`schedule.json mein ${job} band hai, kuch nahi bheja.`);
 if (!token && !DRY) stop("TELEGRAM_BOT_TOKEN secret nahi mila, kuch nahi bheja.");
 if (job === "promo" && (cfg.skipPromoDates || []).includes(todayIST())) await stop(`Aaj ${todayIST()} promo band hai, kuch nahi bheja.`, true);
 
-const chans = cfg.channels || {};
+const TEST = process.env.TEST_TO_ME === "1";
+if (TEST && !ADMIN && !DRY) await stop("ADMIN_CHAT_ID secret nahi hai, test nahi ho sakta.");
+const chans = TEST ? { guruji: [ADMIN || "admin"], sp: [ADMIN || "admin"] } : cfg.channels || {};
 const allChats = [...new Set([...(chans.guruji || []), ...(chans.sp || [])])];
 if (!allChats.length) stop("schedule.json mein koi channel nahi, kuch nahi bheja.");
 
 async function tg(method, body) {
-  if (DRY) { console.log(`[DRY] ${method} -> ${body.chat_id}: ${String(body.text || body.question || "").split("\n")[0]}`); return { ok: true, result: { message_id: 1 } }; }
+  if (DRY) { console.log(process.env.DRY_FULL ? `[DRY] ${method} -> ${body.chat_id}\n${body.text || body.question + "\n" + JSON.stringify(body.options) + "\n" + (body.explanation || "")}\n` : `[DRY] ${method} -> ${body.chat_id}: ${String(body.text || body.question || "").split("\n")[0]}`); return { ok: true, result: { message_id: 1 } }; }
   const r = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
   });
@@ -171,18 +178,131 @@ async function holidayNotice(H) {
   return true;
 }
 
+// ================= Naye kaam =================
+// Yaadasht: auto/state/<kaam>.json (GitHub Actions kaam ke baad save karta hai)
+const stateFile = new URL(`./state/${job}.json`, import.meta.url);
+const loadState = () => { try { return JSON.parse(readFileSync(stateFile, "utf8")); } catch { return {}; } };
+const saveState = s => { if (DRY || TEST) return; mkdirSync(new URL("./state/", import.meta.url), { recursive: true }); writeFileSync(stateFile, JSON.stringify(s, null, 1) + "\n"); };
+const EDU = "⚠️Educational purpose only.";
+const inr = n => n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const sign = n => (n < 0 ? "−" : "+") + inr(Math.abs(n));
+const move = x => `${x.chg < 0 ? "🔴" : "🟢"} ${inr(x.close)} (${sign(x.chg)}, ${sign(x.pct)}%)`;
+const fullDate = ds => new Date(ds + "T12:00:00Z").toLocaleDateString("en-IN", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", year: "numeric" });
+const isOpen = (H, ds) => ![0, 6].includes(weekday(ds)) && !H.map.has(ds);
+// Som-Shukra ki ginti: har din agla sawaal, list khatam ho toh phir shuru se
+const workdayNo = () => { const d = Math.floor(Date.parse(todayIST() + "T12:00:00Z") / 864e5) - 4; return Math.floor(d / 7) * 5 + Math.min(d % 7, 4); };
+const EACH = [["guruji", "hi"], ["sp", "pa"]];
+async function toBrands(make, extra) {
+  for (const [brand, l] of EACH) for (const ch of chans[brand] || []) report(ch, await msg(ch, make(l, brand), extra ? extra(l, brand) : {}));
+}
+
+async function morning(H) {
+  let d = addDays(todayIST(), -1);
+  for (let i = 0; i < 10 && !isOpen(H, d); i++) d = addDays(d, -1);
+  const [ix, ex] = await Promise.all([indices(d), expiries(d)]);
+  if (!ix) { failed++; lines.push(`${d} ka data nahi mila, post nahi bheji`); return; }
+  const next = Object.fromEntries(Object.entries(ex).map(([k, v]) => [k, v.find(x => x >= todayIST())]).filter(x => x[1]));
+  const now = Object.keys(next).filter(k => next[k] === todayIST()), later = Object.keys(next).filter(k => next[k] !== todayIST());
+  await toBrands(l => { const hi = l === "hi"; return [
+    hi ? "🌅 GOOD MORNING TRADERS" : "🌅 SAT SRI AKAL TRADERS", `📅 ${fullDate(todayIST())}`, "",
+    `📊 ${hi ? "Pichhla close" : "Pichhla close"} (${fullDate(d).replace(/,? \d{4}$/, "")})`,
+    `NIFTY 50: ${move(ix.NIFTY)}`, `BANK NIFTY: ${move(ix.BANKNIFTY)}`, ix.SENSEX && `SENSEX: ${move(ix.SENSEX)}`, "",
+    ix.NIFTY.high && ix.NIFTY.low && `📏 NIFTY ${hi ? "ka pichhla" : "da pichhla"} High ${inr(ix.NIFTY.high)} | Low ${inr(ix.NIFTY.low)}`,
+    ix.VIX && ix.VIX.close && `🌡 India VIX: ${inr(ix.VIX.close)}`, "",
+    now.length ? `⏰ ${hi ? "Aaj expiry hai" : "Ajj expiry hai"}: ${now.join(", ")}` : null,
+    later.length ? `🗓 ${hi ? "Agli expiry" : "Agli expiry"}: ${later.map(k => `${k} ${shortDate(next[k])}`).join(" | ")}` : null, "",
+    hi ? "📌 Pehle plan, phir trade. SL ke bina entry nahi." : "📌 Pehlan plan, phir trade. SL ton bina entry nahi.", "", EDU,
+  ].filter(x => x !== null && x !== undefined && x !== false).join("\n").replace(/\n{3,}/g, "\n\n"); });
+}
+
+async function recap() {
+  const st = loadState(), day = todayIST();
+  if (st.day === day && !TEST) return false;                    // pehle wala run bhej chuka
+  const [ix, mv] = await Promise.all([indices(day), movers(day)]);
+  if (!ix || !mv) {
+    if (minsIST() < 21 * 60) { console.log("Aaj ka data abhi nahi aaya, agle run mein dekhenge."); return false; }
+    failed++; lines.push("Aaj ka data nahi mila, recap nahi gaya"); return true;
+  }
+  const sec = Object.entries(ix).filter(([k, v]) => !["NIFTY", "BANKNIFTY", "SENSEX", "VIX"].includes(k) && v.pct !== null).sort((a, b) => b[1].pct - a[1].pct);
+  const up = mv.filter(x => x.pct > 0).slice(0, 3), dn = mv.filter(x => x.pct < 0).slice(-3).reverse(), row = x => `${x.sym} ${sign(x.pct)}%`;
+  const adv = mv.filter(x => x.pct > 0).length, dec = mv.filter(x => x.pct < 0).length;
+  await toBrands(l => { const hi = l === "hi"; return [
+    "📊 MARKET RECAP", `📅 ${fullDate(day)}`, "",
+    `NIFTY 50: ${move(ix.NIFTY)}`, `BANK NIFTY: ${move(ix.BANKNIFTY)}`, ix.SENSEX && `SENSEX: ${move(ix.SENSEX)}`,
+    ix.VIX && ix.VIX.close && `🌡 India VIX: ${inr(ix.VIX.close)}`, "",
+    `⚖️ NIFTY 50 ${hi ? "mein" : "vich"}: ${adv} ${hi ? "upar" : "upar"}, ${dec} ${hi ? "neeche" : "thalle"}`, "",
+    up.length ? `🟢 Top gainers (NIFTY 50)\n${up.map(row).join("\n")}\n` : null,
+    dn.length ? `🔴 Top losers (NIFTY 50)\n${dn.map(row).join("\n")}\n` : null,
+    sec.length > 1 ? `🏭 Sector: ${sec[0][0]} ${sign(sec[0][1].pct)}% ${hi ? "sabse aage" : "sab ton agge"}, ${sec.at(-1)[0]} ${sign(sec.at(-1)[1].pct)}% ${hi ? "sabse peeche" : "sab ton pichhe"}\n` : null,
+    EDU, "Not a buy/sell recommendation",
+  ].filter(x => x !== null && x !== undefined && x !== false).join("\n").replace(/\n{3,}/g, "\n\n"); });
+  if (failed < allChats.length) saveState({ day });
+  return true;
+}
+
+async function quiz() {
+  const [qh, qp, opts, ok, eh, ep] = QUIZ[workdayNo() % QUIZ.length];
+  for (const [brand, l] of EACH) for (const ch of chans[brand] || [])
+    report(ch, await tg("sendPoll", { chat_id: ch, question: `🧠 ${l === "hi" ? "Aaj ka quiz" : "Ajj da quiz"}: ${l === "hi" ? qh : qp}`, options: (Array.isArray(opts) ? opts : opts[l]).map(text => ({ text })),
+      type: "quiz", is_anonymous: true, correct_option_id: ok, correct_option_ids: [ok], explanation: l === "hi" ? eh : ep }));
+}
+async function seekh() {
+  const [word, h, p] = SEEKH[workdayNo() % SEEKH.length];
+  await toBrands(l => `📖 ${l === "hi" ? "AAJ KI SEEKH" : "AJJ DI SEEKH"}: ${word}\n\n${l === "hi" ? h : p}\n\n${l === "hi" ? "🔖 Save kar lo, kaam aayega." : "🔖 Save kar lao, kamm aavega."}\n\n${EDU}`);
+}
+
+// Pehli baar chale toh purane video sirf yaad rakhta hai, bhejta nahi
+async function youtube() {
+  const st = loadState(); let any = false;
+  for (const [brand, l] of EACH) {
+    const id = (cfg.youtube || {})[brand], vids = id && await ytVideos(id);
+    if (!vids || !vids.length) { console.log(`${brand}: YouTube feed nahi mila`); continue; }
+    const first = !st[brand], seen = new Set(st[brand] || []);
+    const fresh = TEST ? vids.slice(0, 1) : first ? [] : vids.filter(v => !seen.has(v.id) && Date.now() - v.at < 2 * 864e5).slice(0, 3).reverse();
+    const bad = new Set();
+    for (const v of fresh) {
+      any = true;
+      const t = cfg.videoText[brand].replace(/\{title\}/g, () => v.title).replace(/\{link\}/g, () => v.link);
+      let done = 0;
+      for (const ch of chans[brand] || []) {
+        const r = await msg(ch, t, { link_preview_options: { url: v.link, prefer_large_media: true }, reply_markup: { inline_keyboard: [[{ text: l === "hi" ? "▶️ Video dekho" : "▶️ Video dekho", url: v.link }]] } });
+        report(ch, r); if (r.ok) done++;
+      }
+      if (!done) bad.add(v.id);   // agle run mein phir koshish
+    }
+    const ids = [...new Set([...vids.map(v => v.id).filter(x => !bad.has(x)), ...seen])].slice(0, 60);
+    if (JSON.stringify(ids) !== JSON.stringify(st[brand])) { st[brand] = ids; saveState(st); }
+  }
+  return any;
+}
+
+async function members() {
+  const st = loadState(), hist = st.hist || [], cur = {};
+  const real = cfg.channels || {}, old = hist.filter(h => h.day < todayIST()).at(-1), out = [];
+  for (const [brand, name] of [["guruji", "📈 Guru Ji"], ["sp", "🦁 SP Trader"]]) for (const ch of real[brand] || []) {
+    const r = await tg("getChatMemberCount", { chat_id: ch });
+    if (!r.ok) { failed++; out.push(`✗ ${ch}: ${r.description || "Error"}`); continue; }
+    const n = DRY ? 100 : r.result, was = old && old.n[ch]; cur[ch] = n;
+    out.push(`${name} (${ch}): ${n.toLocaleString("en-IN")} member${was === undefined || was === null ? "" : `, ${n === was ? "koi badlaav nahi" : n > was ? `🟢 +${n - was}` : `🔴 −${was - n}`} (${shortDate(old.day)} se)`}`);
+  }
+  if (Object.keys(cur).length) saveState({ hist: [...hist.filter(h => h.day !== todayIST()), { day: todayIST(), n: cur }].slice(-60) });
+  await notify(`👥 HAFTE KI MEMBER REPORT\n📅 ${fullDate(todayIST())}\n\n${out.join("\n")}${old ? "" : "\n\nYeh pehli report hai. Kitne bade ya ghate, agle hafte se dikhega."}`);
+  console.log(DRY ? out.join("\n") : `Channel gine: ${Object.keys(cur).length}`);
+}
+
 if (job === "find_me") { await findMe(); process.exit(0); }
 let H = null;
-if (["market_poll", "day_poll", "holiday_notice", "check"].includes(job)) {
+if (["market_poll", "day_poll", "holiday_notice", "check", "morning", "recap"].includes(job)) {
   H = await loadHolidays();
   const w = yearWarn(H); if (w) lines.push(w);
 }
 if (["market_poll", "day_poll"].includes(job) && H.map.has(todayIST())) await stop(`Aaj ${todayIST()} market chhutti hai (${H.map.get(todayIST())}), poll nahi bheja.`, true);
+if (["morning", "recap"].includes(job) && !isOpen(H, todayIST()) && !TEST) await stop(`Aaj ${todayIST()} market band hai, kuch nahi bheja.`);
 // GitHub tay waqt wale kaam der se bhi chalata hai. Market khulne (9:15) ke baad "Market Open" poll bekaar hai,
 // isliye apne aap wala run tab nahi bhejega. Haath se (Run workflow) chalao toh phir bhi chala jayega.
 const minsIST = () => { const [h, m] = new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour12: false }).split(":").map(Number); return h * 60 + m; };
-if (job === "market_poll" && process.env.SCHEDULE && !process.env.FAKE_TODAY && minsIST() >= 9 * 60 + 15)
-  await stop(`GitHub ne der se chalaya (${nowIST()}), market khul chuka hai, isliye poll nahi bheja.`, true);
+if (["market_poll", "morning"].includes(job) && process.env.SCHEDULE && !process.env.FAKE_TODAY && minsIST() >= 9 * 60 + 15)
+  await stop(`GitHub ne der se chalaya (${nowIST()}), market khul chuka hai, isliye nahi bheja.`, true);
 if (job === "holiday_notice") {
   const sent = await holidayNotice(H);
   if (!sent) { if (lines.length) await notify(`🏖 Holiday check: ${lines.join(" | ")}`); process.exit(0); }
@@ -195,6 +315,12 @@ if (job === "check") {
 else if (job === "market_poll") await sendPoll(cfg.polls.market);
 else if (job === "day_poll") await sendPoll(cfg.polls.day);
 else if (job === "promo") await sendPromo();
+else if (job === "morning") await morning(H);
+else if (job === "recap") { if (!(await recap())) process.exit(0); }
+else if (job === "quiz") await quiz();
+else if (job === "seekh") await seekh();
+else if (job === "youtube") { if (!(await youtube())) { console.log("Koi naya video nahi."); process.exit(0); } }
+else if (job === "members") { await members(); process.exit(failed ? 1 : 0); }
 if (job === "check") await notify(`🔎 Check ${nowIST()}: ${failed ? "❌ kuch gadbad, GitHub log dekho" : "✅ bot aur dono channel theek"}\n🏖 Holiday list: ${H.source}${lines.length ? "\n" + lines.join("\n") : ""}`);
 else await notify(`${failed ? "❌" : "✅"} ${nowIST()} ${JOB_NAME[job]} ${failed ? "mein gadbad" : "chali gayi"}\n${lines.join("\n")}${failed ? "\n\nGitHub Actions mein log dekho." : ""}`);
 if (failed) process.exit(1);

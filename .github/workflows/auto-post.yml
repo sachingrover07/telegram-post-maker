@@ -6,16 +6,31 @@ on:
     - cron: "47 1 * * 1-5"   # 7:17 AM IST, Som-Shukra: Market open poll (chhutti ho toh nahi). Jaldi rakha kyunki GitHub 1-2 ghante der kar deta hai; 9:15 ke baad chale toh poll nahi jata
     - cron: "0 11 * * 1-5"   # 4:30 PM IST, Som-Shukra: agle din chhutti ho toh notice
     - cron: "30 15 * * 1-5"  # 9:00 PM IST, Som-Shukra: Din kaisa raha poll (chhutti ho toh nahi)
+    - cron: "37 1 * * 1-5"   # 7:07 AM IST, Som-Shukra: Subah ka post (chhutti ho toh nahi, 9:15 ke baad nahi)
+    - cron: "23 7 * * 1-5"   # 12:53 PM IST, Som-Shukra: Quiz
+    - cron: "41 11 * * 1-5"  # 5:11 PM IST, Som-Shukra: Aaj ki seekh
+    - cron: "11 14 * * 1-5"  # 7:41 PM IST, Som-Shukra: Market recap
+    - cron: "3 16 * * 1-5"   # 9:33 PM IST, Som-Shukra: recap ki doosri koshish (pehla chala gaya ho toh kuch nahi)
+    - cron: "19 3-16 * * *"  # 8:49 AM se 9:49 PM IST, har ghante: naya YouTube video
+    - cron: "41 4 * * 0"     # 10:11 AM IST, Ravivaar: member report (sirf aapko)
   workflow_dispatch:
     inputs:
       job:
         description: "Kya bhejna hai"
         required: true
         type: choice
-        options: [check, find_me, market_poll, promo, day_poll, holiday_notice]
+        options: [check, find_me, market_poll, promo, day_poll, holiday_notice, morning, recap, quiz, seekh, youtube, members]
+      test:
+        description: "Sirf mujhe bhejo (channel par nahi)"
+        type: boolean
+        default: true
+      day:
+        description: "Test ki tareekh, jaise 2026-12-24 (khaali = aaj)"
+        required: false
+        default: ""
 
 permissions:
-  contents: read
+  contents: write   # auto/state/ mein yaadasht save karne ke liye
 
 concurrency:
   group: auto-post-${{ github.event.schedule || inputs.job }}
@@ -36,11 +51,29 @@ jobs:
           ADMIN_CHAT_ID: ${{ secrets.ADMIN_CHAT_ID }}
           SCHEDULE: ${{ github.event.schedule }}
           MANUAL_JOB: ${{ inputs.job }}
+          TEST_TO_ME: ${{ inputs.test && '1' || '' }}
+          FAKE_TODAY: ${{ inputs.test && inputs.day || '' }}
         run: |
           case "$SCHEDULE" in
             "47 1 * * 1-5") JOB=market_poll ;;
             "0 11 * * 1-5") JOB=holiday_notice ;;
             "30 15 * * 1-5") JOB=day_poll ;;
+            "37 1 * * 1-5") JOB=morning ;;
+            "23 7 * * 1-5") JOB=quiz ;;
+            "41 11 * * 1-5") JOB=seekh ;;
+            "11 14 * * 1-5"|"3 16 * * 1-5") JOB=recap ;;
+            "19 3-16 * * *") JOB=youtube ;;
+            "41 4 * * 0") JOB=members ;;
             *) JOB="$MANUAL_JOB" ;;
           esac
           node auto/auto-post.mjs "$JOB"
+      - name: Yaadasht save karo
+        if: always()
+        run: |
+          if [ -z "$(git status --porcelain auto/state)" ]; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add auto/state
+          git commit -m "Auto post: state"
+          for i in 1 2 3 4; do git pull --rebase && git push && exit 0; sleep $((i * 5)); done
+          exit 1

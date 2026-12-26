@@ -365,6 +365,10 @@
       <button class="linkbtn" id="resetEdit" hidden>↺ Original wapas</button>
     </div>
     <textarea id="out" spellcheck="false" style="margin-top:6px"></textarea>
+    <div id="cardBox" hidden>
+      <label class="check"><input type="checkbox" id="cardOn"> 🖼 Card photo ke saath bhejo</label>
+      <div id="cardPrev" style="display:flex;gap:8px;margin-top:8px"></div>
+    </div>
     <div class="actions">
       <button class="btn" id="copyBtn">📋 Copy post</button>
       <a class="btn alt" id="tgBtn" href="#" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">Telegram</a>
@@ -517,6 +521,21 @@
     <div class="hint" id="srvHint"></div>
   </details>
 
+  <details class="card" id="schCard">
+    <summary>⏰ Post schedule</summary>
+    <div class="rules" style="margin-top:8px">Post abhi likho, tay waqt par apne aap jayegi. Phone band ho tab bhi. Sirf text jata hai, photo nahi.</div>
+    <label for="schText" style="margin-top:10px">Post</label>
+    <textarea id="schText" rows="7" maxlength="3800"></textarea>
+    <button class="linkbtn" id="schFrom">⬇️ Preview wali post yahan lao</button>
+    <label for="schAt" style="margin-top:8px">Kab (India ka time)</label>
+    <input id="schAt" type="datetime-local">
+    <label style="margin-top:10px">Kis channel par</label>
+    <div id="schChats"></div>
+    <button class="btn send" id="schAdd">⏰ Schedule karo</button>
+    <div class="hint" id="schHint"></div>
+    <div id="schList"></div>
+  </details>
+
   <details class="card" id="backupCard">
     <summary>💾 Backup / Restore</summary>
     <div class="actions" style="margin-top:12px">
@@ -570,6 +589,7 @@
   const state = { mode: "option", index: "NIFTY", opt: "CE", type: "new", sTerm: "INTRADAY", sSeg: "EQ", sSide: "BUY" };
   let chainReady = false;   // strike chain bana ya nahi
   let dirty = false;        // preview mein haath se badla
+  let booted = false;        // saara code chal chuka
   let summaryMode = false;  // preview mein summary post hai
 
   // <bot>
@@ -837,6 +857,7 @@
   }
   const canSend = () => !!$("out").value.trim() && (genOk || dirty || summaryMode);
   function updateButtons() {
+    if (booted) renderCard();
     const ok = canSend();
     $("copyBtn").disabled = !ok; $("sendBtn").disabled = !ok || sending;
     $("tgBtn").href = ok ? "https://t.me/share/url?url=" + encodeURIComponent($("out").value) : "https://t.me/";
@@ -1111,13 +1132,22 @@
     link_preview_options: { is_disabled: true } });   // join link ka bada card na bane
 
   // </bot>
-  async function broadcast(token, text, { replyTo, pin, chats } = {}) {
+  async function broadcast(token, text, { replyTo, pin, chats, card } = {}) {
     const res = { done: [], failed: [], msgs: {}, pinFail: [] };
+    const pics = card ? await cardBlobs(token, card.call, card.type, chats || getChats()) : {};
     for (const ch of chats || getChats()) {
       try {
         const body = { chat_id: ch, ...payload(withFooter(text, ch)) };
         if (replyTo && replyTo[ch]) body.reply_parameters = { message_id: replyTo[ch], allow_sending_without_reply: true };
-        const r = await tg(token, "sendMessage", body);
+        let r = null;
+        const pic = pics[ch];
+        if (pic && withFooter(text, ch).length <= 1000) {   // photo + caption; photo mana ho toh neeche sirf text
+          const fd = new FormData(), c = asCaption(body);
+          for (const [k, v] of Object.entries(c)) fd.append(k, typeof v === "object" ? JSON.stringify(v) : String(v));
+          fd.append("photo", pic, "card.jpg");
+          r = await (await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, { method: "POST", body: fd })).json();
+        }
+        if (!r || !r.ok) r = await tg(token, "sendMessage", body);
         if (!r.ok) { res.failed.push(`${ch}: ${friendlyError(r.description || "Error")}`); continue; }
         res.done.push(ch); res.msgs[ch] = r.result.message_id;
         if (pin) {
@@ -1134,6 +1164,75 @@
     if (res.failed.length) msg += (msg ? "\n" : "") + "❌ " + res.failed.join("\n❌ ");
     return msg.trim();
   }
+
+  // ================= Card photo (levels ka chart) =================
+  // Koi logo ya brand nahi. Levels asli call ke hain; price ka chart nahi dikhate.
+  const KEY_CARD = "tg_card";
+  const THEME = { guruji: { bg: ["#0a1a33", "#040a16"], hi: "#ffd21f" }, sp: { bg: ["#06240f", "#020a05"], hi: "#8dfc1c" } };
+  const guessBrand = ch => /sp|punjab/i.test(ch) ? "sp" : "guruji";
+  const cardIsOn = () => localStorage.getItem(KEY_CARD) !== "0";
+  const cardOk = (c, type) => { if (!c || c.focus || !/^(new|reentry|t[123])$/.test(type)) return false;
+    const d = derive(c); return d.E !== null && Number.isFinite(d.sl) && d.targets.length > 0 && (type[0] !== "t" || d.targets[type[1] - 1] !== undefined); };
+  const cardFor = (c, type) => cardIsOn() && cardOk(c, type) ? { call: c, type } : null;
+  const asCaption = ({ text, link_preview_options, ...rest }) => ({ ...rest, caption: text });
+  // Card par sirf channel ka apna Telegram naam. Bhejte waqt Telegram se taaza naam aata hai.
+  const KEY_TITLES = "tg_titles", TITLES = { "@stockmarket2028": "Stock Market", "@punjabi2028": "trader" };
+  function titleOf(ch) { let s = {}; try { s = JSON.parse(localStorage.getItem(KEY_TITLES) || "{}"); } catch { } return s[ch] || TITLES[ch] || (ch.startsWith("@") ? ch : ""); }
+  async function freshTitles(token, chats) {
+    const got = {}; await Promise.all(chats.map(async ch => { const r = await tg(token, "getChat", { chat_id: ch }).catch(() => null); if (r && r.ok && r.result.title) got[ch] = r.result.title; }));
+    let s = {}; try { s = JSON.parse(localStorage.getItem(KEY_TITLES) || "{}"); } catch { } localStorage.setItem(KEY_TITLES, JSON.stringify({ ...s, ...got }));
+  }
+  async function drawCard(c, type, ch) {
+    const B = THEME[guessBrand(ch)], d = derive(c), hit = type[0] === "t" ? +type[1] : 0, S = 1080;
+    const cv = document.createElement("canvas"); cv.width = cv.height = S;
+    const x = cv.getContext("2d"), F = (w, s) => `${w} ${s}px Archivo, "Segoe UI", Roboto, system-ui, sans-serif`;
+    const say = (t, px, py, font, col, al = "left", max) => { x.font = font; x.fillStyle = col; x.textAlign = al; x.fillText(t, px, py, max); };
+    const box = (px, py, w, h, r, col) => { x.beginPath(); x.roundRect(px, py, w, h, r); x.fillStyle = col; x.fill(); };
+    const g = x.createLinearGradient(0, 0, 0, S); g.addColorStop(0, B.bg[0]); g.addColorStop(1, B.bg[1]); x.fillStyle = g; x.fillRect(0, 0, S, S);
+    x.textBaseline = "middle";
+    say(titleOf(ch), 56, 121, F(800, 58), "#fff", "left", 560);
+    // Status
+    const all = d.targets.length, st = hit ? (hit === all && all > 1 ? "ALL TARGETS" : `T${hit} DONE`) : type === "reentry" ? "ENTRY AGAIN" : "NEW STUDY";
+    x.font = F(800, 38); const w = x.measureText(st).width + 56; box(S - 56 - w, 82, w, 74, 14, hit ? "#2fbf71" : B.hi); say(st, S - 56 - w / 2, 121, F(800, 38), hit ? "#fff" : "#08110a", "center");
+    say(d.label, 56, 282, F(800, 78), "#fff", "left", 968);
+    const pts = v => fmt(Math.round(Math.abs(v - c.entry) * 100) / 100);
+    say(hit ? `Level ₹${fmt(d.targets[hit - 1])}  |  +${pts(d.targets[hit - 1])} pts` : c.kind === "stock" ? `${c.term}  |  ${d.up ? "BUY" : "SELL"}` : `Intraday  |  ${c.opt === "CE" ? "CALL" : "PUT"}`, 56, 352, F(700, 42), hit ? "#4be38f" : "#a9b8c8");
+    // Levels: upar bada price, neeche chhota. Barabar doori, taaki likha hua ek doosre par na chadhe.
+    const lv = [{ n: "SL", v: d.sl, k: "s" }, { n: "ENTRY", v: c.entry, k: "e" }, ...d.targets.map((v, i) => ({ n: "T" + (i + 1), v, k: "t", i: i + 1 }))].sort((a, b) => b.v - a.v);
+    const top = 440, bot = 930, gap = (bot - top) / (lv.length - 1), yOf = l => top + gap * lv.indexOf(l);
+    const E = lv.find(l => l.k === "e"), SL = lv.find(l => l.k === "s"), last = lv.find(l => l.i === (hit || all)), X0 = 270, X1 = 720;
+    const zone = (a, b, col) => { const y = Math.min(yOf(a), yOf(b)); x.fillStyle = col; x.fillRect(X0, y, X1 - X0, Math.abs(yOf(a) - yOf(b))); };
+    zone(E, SL, "rgba(229,83,75,.22)"); zone(E, lv.find(l => l.i === all), "rgba(47,191,113,.13)"); if (hit) zone(E, last, "rgba(47,191,113,.42)");
+    for (const l of lv) {
+      const y = yOf(l), done = l.k === "t" && l.i <= hit, col = l.k === "s" ? "#ff6b62" : l.k === "e" ? "#fff" : "#4be38f";
+      x.strokeStyle = col; x.lineWidth = done || l.k === "e" ? 6 : 4; x.setLineDash(l.k === "e" || done ? [] : [16, 12]); x.beginPath(); x.moveTo(X0, y); x.lineTo(X1, y); x.stroke(); x.setLineDash([]);
+      say(l.n, 56, y, F(800, 44), col); say("₹" + fmt(l.v), 760, y, F(800, 54), col, "left", 210);
+      if (done) { x.beginPath(); x.arc(1000, y, 27, 0, 7); x.fillStyle = "#2fbf71"; x.fill(); x.strokeStyle = "#fff"; x.lineWidth = 7; x.beginPath(); x.moveTo(987, y + 1); x.lineTo(997, y + 11); x.lineTo(1014, y - 10); x.stroke(); }
+    }
+    x.fillStyle = "rgba(255,255,255,.07)"; x.fillRect(0, 990, S, 90);
+    say("Educational purpose only. Not SEBI registered.", 56, 1036, F(600, 30), "#c8d3de");
+    say(new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" }), S - 56, 1036, F(600, 30), "#c8d3de", "right");
+    return cv;
+  }
+  async function cardBlobs(token, c, type, chats) {   // card na bane toh post bina photo ke jayegi
+    const out = {}; await freshTitles(token, chats);
+    for (const ch of chats) try {
+      const cv = await drawCard(c, type, ch); out[ch] = await new Promise(ok => cv.toBlob(ok, "image/jpeg", 0.92));
+    } catch (e) { console.log("Card nahi bana: " + e.message); }
+    return out;
+  }
+  let cardKey = "";
+  async function renderCard() {
+    const c = summaryMode ? null : formCall().call, ok = cardOk(c, state.type), on = cardIsOn();
+    $("cardBox").hidden = !ok; $("cardOn").checked = on; $("cardPrev").hidden = !on;
+    const chs = getChats().length ? getChats() : Object.keys(TITLES);
+    const key = ok && on ? JSON.stringify([c, state.type, chs.map(titleOf), todayIST()]) : ""; if (key === cardKey) return; cardKey = key;
+    if (!key) return $("cardPrev").replaceChildren();
+    const cvs = await Promise.all(chs.slice(0, 4).map(ch => drawCard(c, state.type, ch).catch(() => null)));
+    if (cardKey !== key) return;
+    $("cardPrev").replaceChildren(...cvs.filter(Boolean).map(cv => { cv.style.cssText = "width:calc(50% - 4px);max-width:220px;height:auto;border-radius:8px;border:1px solid var(--line)"; return cv; }));
+  }
+  $("cardOn").addEventListener("change", () => { localStorage.setItem(KEY_CARD, $("cardOn").checked ? "1" : "0"); renderCard(); });
 
   // ================= Bheji hui calls (log) =================
   const KEY_LOG = "tg_sent";
@@ -1311,7 +1410,7 @@
     const token = direct || await getToken(`↪️ Reply: ${derive(r.call).label}\n➡️ ${getChats().join(", ")}\n\n${text}`);
     if (!token) return;
     sending = true; showHint("logHint", "Bhej raha hoon...");
-    const res = await broadcast(token, text, { replyTo: r.msgs });
+    const res = await broadcast(token, text, { replyTo: r.msgs, card: cardFor(r.call, type) });
     if (res.done.length) markRecord(id, type, res.msgs);
     showHint("logHint", resultText(res), res.failed.length ? "err" : "ok");
     if (/^t\d$/.test(type)) await autoSticker(token, res.done, "logHint");
@@ -1335,7 +1434,9 @@
       const res = { done: [], failed: [] };
       for (const [ch, mid] of Object.entries(r.msgs)) {
         try {
-          const x = await tg(token, "editMessageText", { chat_id: ch, message_id: mid, ...payload(withFooter(text, ch)) });
+          const body = { chat_id: ch, message_id: mid, ...payload(withFooter(text, ch)) };
+          let x = await tg(token, "editMessageText", body);
+          if (!x.ok && /no text in the message/i.test(x.description || "")) x = await tg(token, "editMessageCaption", asCaption(body));   // card photo wali post
           if (x.ok || /not modified/i.test(x.description || "")) res.done.push(ch);
           else res.failed.push(`${ch}: ${friendlyError(x.description || "Error")}`);
         } catch { res.failed.push(`${ch}: internet ya Telegram se connect nahi hua`); }
@@ -1864,7 +1965,6 @@
     btnPreview("prBtnPreview", P.btns ? promoButtons(P) : []);
   }
   // Pehli baar: naam mein "sp"/"punjab" wale channel SP ke, baaki Guru Ji ke
-  const guessBrand = ch => /sp|punjab/i.test(ch) ? "sp" : "guruji";
   const promoChats = (P, b = prBrand) => { const all = getChats();
     return Array.isArray(P.chats) ? all.filter(c => P.chats.includes(c)) : all.filter(c => guessBrand(c) === b); };
   function renderPromoChats() {
@@ -2041,7 +2141,7 @@
     if (!token) return;
     if (autoTime()) { render(); text = $("out").value.trim(); }   // PIN mein der lagi ho toh time phir se
     sending = true; updateButtons(); showHint("sendHint", "Bhej raha hoon...");
-    const res = await broadcast(token, text, { replyTo: rec && rec.msgs, pin: kind === "new" && call && getW().pin });
+    const res = await broadcast(token, text, { replyTo: rec && rec.msgs, pin: kind === "new" && call && getW().pin, card: kind === "summary" ? null : cardFor(call, state.type) });
     if (res.done.length) {
       if ((kind === "new" || kind === "reentry") && call) addRecord(call, text, res.msgs);
       if (kind === "update" && rec) markRecord(rec.id, state.type, res.msgs);
@@ -2321,6 +2421,55 @@
   setInterval(() => { if (!document.hidden) syncNow(); }, 30000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) syncNow(); });
 
+  // ================= Post schedule (control bot ka server bhejta hai) =================
+  let schSel = null;
+  const schWhen = at => new Date(at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  async function schCall(body) {
+    const cfg = srvCfg(); if (!cfg) throw new Error("Pehle 🤖 Telegram se control jodo. Schedule wahi server chalata hai.");
+    let r; try { r = await fetch(cfg.url + "/schedule", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + cfg.key }, body: JSON.stringify(body) }); }
+    catch { throw new Error("Server se connect nahi hua."); }
+    if (r.status === 401) throw new Error("Jodne ka code purana hai, bot ko /app bhej kar naya lo.");
+    const j = await r.json().catch(() => { throw new Error("Cloudflare par bot ka naya code lagana baaki hai."); });
+    if (!j.ok) throw new Error(j.err || "Server error"); return j;
+  }
+  function schShow(j) {
+    $("schList").replaceChildren(...j.list.map(s => {
+      const it = document.createElement("div"); it.className = "item";
+      const top = document.createElement("div"); top.className = "top"; top.textContent = `${["⏳", "✅", "❌"][s.st] || ""} ${schWhen(s.at)}`;
+      const meta = document.createElement("div"); meta.className = "meta"; meta.textContent = `${s.text.split("\n").find(l => l.trim()) || ""} → ${s.chats.join(", ")}`;
+      it.append(top, meta);
+      if (s.st === 0) {
+        const row = document.createElement("div"); row.className = "mini"; const b = document.createElement("button"); b.className = "s"; b.textContent = "🗑 Hatao";
+        b.addEventListener("click", async () => { b.disabled = true; try { schShow(await schCall({ op: "del", id: s.id })); showHint("schHint", "Hata di, ab nahi jayegi.", "ok"); } catch (e) { b.disabled = false; showHint("schHint", e.message, "err"); } });
+        row.append(b); it.append(row);
+      }
+      return it;
+    }));
+    if (!j.tick || Date.now() - j.tick > 6e5) showHint("schHint", "⚠️ Cloudflare mein Cron Trigger (* * * * *) nahi chal raha, isliye schedule wali post nahi jayegi.", "err");
+  }
+  async function schLoad() {
+    if (schSel === null) schSel = getChats();
+    renderChatChecks("schChats", () => schSel, v => { schSel = v; });
+    try { schShow(await schCall({ op: "list" })); } catch (e) { showHint("schHint", e.message, "err"); }
+  }
+  $("schCard").addEventListener("toggle", () => { if ($("schCard").open) { showHint("schHint", ""); schLoad(); } });
+  $("schFrom").addEventListener("click", () => { $("schText").value = $("out").value.trim(); });
+  $("schAdd").addEventListener("click", async () => {
+    const text = $("schText").value.trim(), at = Date.parse($("schAt").value + ":00+05:30"), chats = getChats().filter(c => (schSel || []).includes(c));
+    if (!text) return showHint("schHint", "Post likho.", "err");
+    if (!at || at < Date.now() + 60000) return showHint("schHint", "Aage ka date aur time chuno.", "err");
+    if (!chats.length) return showHint("schHint", "Kam se kam ek channel chuno.", "err");
+    if (!srvCfg()) return showHint("schHint", "Pehle 🤖 Telegram se control jodo. Schedule wahi server chalata hai.", "err");
+    if (!ready("schHint") || $("schAdd").disabled) return;
+    if (!await getToken(`⏰ ${schWhen(at)}\n➡️ ${chats.join(", ")}\n\n${text}`, "Is waqt ke liye schedule karein?", "⏰ Schedule")) return;
+    $("schAdd").disabled = true;
+    try {
+      const j = await schCall({ op: "add", id: Date.now().toString(36) + "a", at, chats, text });
+      $("schText").value = ""; $("schAt").value = ""; showHint("schHint", `✓ ${schWhen(at)} ko jayegi.`, "ok"); schShow(j);
+    } catch (e) { showHint("schHint", e.message, "err"); }
+    $("schAdd").disabled = false;
+  });
+
   // ================= Backup / Restore =================
   // Token (lock wala bhi) aur PIN ki ginti file mein kabhi nahi jaati.
   const NO_BACKUP = [KEY_T, KEY_ENC, KEY_FAIL, KEY_SEL, KEY_SRV, KEY_SRVCFG];
@@ -2357,6 +2506,7 @@
   });
 
   // ================= Start =================
+  booted = true;
   $("time").value = ""; $("time").placeholder = `${nowIST()} (auto)`;
   setSeg("mode", ["stock", "promo"].includes(localStorage.getItem("tg_mode")) ? localStorage.getItem("tg_mode") : "option");
   loadW(); loadPoll(); loadPromo(); applyPrSub(); renderStickers();

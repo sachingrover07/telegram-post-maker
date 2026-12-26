@@ -111,5 +111,23 @@ if (process.argv.includes("--serve")) {
   assert.equal(JSON.stringify((await sync({ log: j.log })).log), JSON.stringify(j.log), "dobara sync se kuch na badle");
   j = await sync({ deleted: ["apprec1"], log: [rec] }); assert(j.deleted.includes("apprec1")); assert(!j.log.some(x => x.id === "apprec1"));
   await run(() => msg("/app")); assert.equal(own().at(-1).text, `${B}#${app}`);
+  // Tay waqt ki post
+  const sch = async (b, k = app) => { const r = await worker.fetch(new Request(B + "/schedule", { method: "POST", headers: { Authorization: "Bearer " + k }, body: JSON.stringify(b) }), env); return { status: r.status, ...(await r.json()) }; };
+  const tick = () => worker.scheduled({}, env), T = s => RD.parse(s + ":00+05:30");
+  at("2026-12-28T08:00"); assert.equal((await sch({ op: "list" }, "x")).status, 401);
+  assert.equal((await sch({ op: "add", id: "old1", at: T("2026-12-28T07:00"), chats: ["@a"], text: "x" })).ok, false);
+  j = await sch({ op: "add", id: "post1", at: T("2026-12-28T09:00"), chats: ["@a_test"], text: "KAL KI POST\nline" }); assert.equal(j.list.length, 1); assert.equal(j.tick, 0);
+  await run(tick); assert.equal(chan().length, 0); assert((await sch({ op: "list" })).tick > 0);
+  at("2026-12-28T09:01"); await run(() => Promise.all([tick(), tick()])); assert.equal(chan().length, 1, "ek hi baar"); assert.match(chan()[0].text, /KAL KI POST/); assert.match(own().at(-1).text, /chali gayi/);
+  await run(tick); assert.equal(chan().length, 0); assert.equal((await sch({ op: "list" })).list[0].st, 1); assert.equal((await sch({ op: "del", id: "post1" })).ok, false);
+  await sch({ op: "add", id: "post2", at: T("2026-12-28T10:00"), chats: ["@a_test"], text: "DER" }); at("2026-12-28T11:30"); await run(tick); assert.equal(chan().length, 0, "bahut der"); assert.match(own()[0].text, /nahi bheji/);
+  await sch({ op: "add", id: "post3", at: T("2026-12-28T12:00"), chats: ["@a_test"], text: "FAIL" }); at("2026-12-28T12:00"); broken = true; await run(tick); broken = false; assert.equal((await sch({ op: "list" })).list.find(x => x.id === "post3").st, 2);
+  // Bot se: post → ⏰ → time → Hatao / bhejna
+  const later = async when => { await run(() => msg("LATER POST\nek\ndo")); const l = btn(/Baad mein/); await tap(l); await run(() => msg(when)); };
+  await later("11:00"); assert.match(own().at(-1).text, /nikal chuka/); await run(() => msg("kal 9:15")); assert.match(own().at(-1).text, /✅ Tue.*29 Dec.*9:15/i);
+  await tap(btn(/Hatao/)); assert.equal((await sch({ op: "list" })).list.filter(x => !x.st).length, 0);
+  await later("5/1 3:30 pm"); assert.match(own().at(-1).text, /5 Jan.*3:30/i); await run(() => msg("schedule")); assert.match(own()[0].text, /LATER POST/);
+  at("2027-01-05T15:30"); await run(tick); assert.equal(chan().length, 1); assert.match(chan()[0].text, /LATER POST/);
+  await run(() => msg("9:15")); assert.match(own().at(-1).text, /Samajh nahi aaya/); await run(() => msg("Nifty 25800 CE 120")); assert.equal(btn(/Baad mein/), undefined);
   console.log("✓ Saare test pass");
 }

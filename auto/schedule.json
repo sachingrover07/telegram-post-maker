@@ -5,6 +5,12 @@
     "guruji": ["@stockmarket2028"],
     "sp": ["@punjabi2028"]
   },
+  "jobs": { "morning": true, "recap": true, "quiz": true, "seekh": true, "youtube": false, "members": true },
+  "youtube": { "guruji": "UCmpX7piyauNNcqG2VwGPagw", "sp": "UCUeURMROElIJBfkDOqvfcpg" },
+  "videoText": {
+    "guruji": "🎬 NAYA VIDEO AA GAYA!\n\n📌 {title}\n\n👉 Abhi dekho: {link}\n\nPasand aaye toh Like, Share aur Follow zaroor karna 🙏\n\n⚠️Educational purpose only.",
+    "sp": "🎬 NAVI VIDEO AA GAYI!\n\n📌 {title}\n\n👉 Hune dekho: {link}\n\nChangi lagge taan Like, Share te Follow zaroor karna 🙏\n\n⚠️Educational purpose only."
+  },
   "skipDates": [],
   "skipPromoDates": ["2026-12-15"],
   "holidays": [

@@ -25,6 +25,10 @@ Isse channel ka admin banane ki zaroorat nahi. Channel par post purana bot hi ka
 4. **Settings** → **Bindings** → **Add** → **D1 database** → Variable name `DB`, database `smg-post`.
 5. **Deploy**.
 
+## 3b. Schedule ke liye Cron Trigger
+Worker ke **Settings** → **Trigger Events** (ya **Triggers**) → **Add** → **Cron Trigger** → `* * * * *` → **Add**.
+Yeh na ho toh ⏰ schedule wali post nahi jayegi (app khud bata degi).
+
 ## 4. Jodo
 1. Browser mein Worker ka link kholo, aakhir mein `/setup` lagakar. Do ✅ dikhne chahiye.
 2. Control bot ko `/app` bhejo. Jo code mile use Post Maker app mein **🤖 Telegram se control** mein paste karke **Jodo** dabao.

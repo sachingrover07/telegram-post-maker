@@ -6,9 +6,10 @@
 //   Secret  CHANNEL_TOKEN  channel par post karne wale bot ka token (wahi jo app mein hai)
 //   Secret  OWNER_ID       aapki apni Telegram user ID (sirf isi ki baat bot manega)
 //   Binding DB             D1 database
+//   Cron Trigger           * * * * *   (schedule wali post isi se jaati hai)
 //
 //   GET /setup → bot ko is Worker se jodta hai (deploy ke baad ek baar kholo)
-//   POST /tg   → Telegram ke message       POST /sync → app ki calls
+//   POST /tg   → Telegram ke message       POST /sync → app ki calls       POST /schedule → tay waqt ki post
 
 const APP_ORIGIN = "https://post.stockmarketguruji.co.in";
 const DEFAULT_CHATS = ["@stockmarket2028", "@punjabi2028"];   // app judne se pehle ke liye
@@ -309,6 +310,7 @@ let tables = null;
 const init = env => tables || (tables = env.DB.batch([
   env.DB.prepare("CREATE TABLE IF NOT EXISTS calls (id TEXT PRIMARY KEY, at INTEGER, rev INTEGER, del INTEGER DEFAULT 0, v TEXT)"),
   env.DB.prepare("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, at INTEGER, v TEXT)"),
+  env.DB.prepare("CREATE TABLE IF NOT EXISTS sched (id TEXT PRIMARY KEY, at INTEGER, st INTEGER DEFAULT 0, chats TEXT, text TEXT)"),
 ]).catch(e => { tables = null; throw e; }));
 const once = async (env, k, v = "") => (await env.DB.prepare("INSERT OR IGNORE INTO kv (k, at, v) VALUES (?, ?, ?)").bind(k, Date.now(), v).run()).meta.changes === 1;
 const take = async (env, k) => env.DB.prepare("DELETE FROM kv WHERE k = ? RETURNING at, v").bind(k).first();
@@ -338,9 +340,9 @@ async function tg(token, method, body) {
 }
 const say = (env, text, keys) => tg(env.CONTROL_TOKEN, "sendMessage", { chat_id: env.OWNER_ID, text, link_preview_options: { is_disabled: true },
   ...(keys ? { reply_markup: { inline_keyboard: keys } } : {}) });
-async function broadcast(env, cfg, text, { replyTo, pin } = {}) {
+async function broadcast(env, cfg, text, { replyTo, pin, chats } = {}) {
   const res = { done: [], failed: [], msgs: {} };
-  for (const ch of chatsOf(cfg)) {
+  for (const ch of chats || chatsOf(cfg)) {
     try {
       use(cfg);
       const body = { chat_id: ch, ...payload(withFooter(text, ch)) };
@@ -359,6 +361,52 @@ async function sticker(env, cfg, chats) {
   for (const ch of chats) await (v.startsWith("s:") ? tg(env.CHANNEL_TOKEN, "sendSticker", { chat_id: ch, sticker: v.slice(2) })
     : tg(env.CHANNEL_TOKEN, "sendMessage", { chat_id: ch, text: v.slice(2) })).catch(() => { });
 }
+
+// ================= Tay waqt ki post =================
+// st: 0 = baaki, 1 = bhej di (ya bhej raha), 2 = nahi gayi
+const LATE_MS = 60 * 60 * 1000;
+const whenText = at => new Date(at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+async function addSched(env, { id, at, chats, text }) {
+  if (!/^[a-z0-9-]{4,40}$/.test(id || "")) return "id galat hai";
+  if (typeof text !== "string" || !text.trim() || text.length > 3800) return "Post khaali ya bahut lambi hai (3800 akshar tak).";
+  if (!Array.isArray(chats) || !chats.length || chats.length > 20 || !chats.every(c => typeof c === "string" && c.length < 100)) return "Channel chuno.";
+  if (!Number.isFinite(at) || at < Date.now() || at > Date.now() + 90 * 864e5) return "Time aage ka hona chahiye (90 din tak).";
+  await env.DB.prepare("INSERT OR IGNORE INTO sched (id, at, st, chats, text) VALUES (?, ?, 0, ?, ?)").bind(id, at, JSON.stringify(chats), text.trim()).run();
+  return null;
+}
+async function listSched(env) {
+  const { results } = await env.DB.prepare("SELECT id, at, st, chats, text FROM sched WHERE st = 0 OR at > ? ORDER BY st > 0, at LIMIT 50").bind(Date.now() - 2 * 864e5).all();
+  return results.map(r => ({ ...r, chats: JSON.parse(r.chats) }));
+}
+const delSched = async (env, id) => (await env.DB.prepare("DELETE FROM sched WHERE id = ? AND st = 0").bind(String(id)).run()).meta.changes === 1;
+const lastTick = async env => (await env.DB.prepare("SELECT at FROM kv WHERE k = 'tick'").first())?.at || 0;
+async function runSched(env) {
+  await init(env);
+  await env.DB.prepare("INSERT INTO kv (k, at, v) VALUES ('tick', ?, '') ON CONFLICT(k) DO UPDATE SET at = excluded.at").bind(Date.now()).run();
+  const { results } = await env.DB.prepare("SELECT id, at, chats, text FROM sched WHERE st = 0 AND at <= ? ORDER BY at LIMIT 10").bind(Date.now()).all();
+  for (const r of results) {
+    // Pehle apne naam karo, tab bhejo: do run ek saath hon toh bhi ek hi post
+    if ((await env.DB.prepare("UPDATE sched SET st = 1 WHERE id = ? AND st = 0").bind(r.id).run()).meta.changes !== 1) continue;
+    const bad = () => env.DB.prepare("UPDATE sched SET st = 2 WHERE id = ?").bind(r.id).run(), head = r.text.split("\n").find(l => l.trim());
+    if (Date.now() - r.at > LATE_MS) { await bad(); await say(env, `⚠️ Schedule wali post nahi bheji, ek ghante se zyada der ho gayi thi:\n${whenText(r.at)}\n${head}`); continue; }
+    const res = await broadcast(env, await getCfg(env), r.text, { chats: JSON.parse(r.chats) });
+    if (!res.done.length) await bad();
+    await say(env, `⏰ Schedule wali post: ${head}\n${resText(res)}`).catch(() => { });
+  }
+  if (results.length) await env.DB.prepare("DELETE FROM sched WHERE st > 0 AND at < ?").bind(Date.now() - 30 * 864e5).run();
+}
+// "9:15", "kal 9:15", "28/12 3:30 pm" → ms. am/pm na ho toh 24 ghante wala time.
+function parseWhen(t) {
+  const m = t.match(/^(?:(aaj|kal|\d{1,2}[\/-]\d{1,2})\s+)?(\d{1,2})[:.](\d{2})\s*(am|pm)?$/); if (!m) return null;
+  let h = +m[2]; if (m[4]) { if (h < 1 || h > 12) return null; h = h % 12 + (m[4] === "pm" ? 12 : 0); }
+  if (h > 23 || +m[3] > 59) return null;
+  const p = n => String(n).padStart(2, "0"), today = todayIST();
+  let day = m[1] === "kal" ? todayIST(new Date(Date.now() + 864e5)) : today;
+  if (m[1] && /\d/.test(m[1])) { const [d, mo] = m[1].split(/[\/-]/).map(Number), y = +today.slice(0, 4); day = `${y}-${p(mo)}-${p(d)}`; if (day < today) day = `${y + 1}-${p(mo)}-${p(d)}`; }
+  const at = Date.parse(`${day}T${p(h)}:${m[3]}:00+05:30`);
+  return Number.isFinite(at) && todayIST(new Date(at)) === day ? at : null;
+}
+const tickWarn = async env => Date.now() - await lastTick(env) > 10 * 60000 ? "\n\n⚠️ Cloudflare mein Cron Trigger (* * * * *) nahi chal raha, uske bina post nahi jayegi." : "";
 
 // ================= Message samajhna =================
 const NAMES = { t1: "T1", t2: "T2", t3: "T3", sl: "SL hit", slcost: "SL at cost", movesl: "SL on cost", noentry: "No entry again", wait: "Wait", go: "Ab lo", cancel: "Cancel", exit: "Exit" };
@@ -446,7 +494,8 @@ async function ask(env, cfg, log, d) {   // pehle dikhao, haan par hi bhejo
   if (typeof text !== "string") return say(env, "⚠️ " + (text.err || "Post nahi bani."));
   const id = crypto.randomUUID().slice(0, 8);
   await once(env, "d:" + id, JSON.stringify(d));
-  return say(env, `Yeh post bhejni hai?\n➡️ ${chatsOf(cfg).join(", ")}\n\n${text}`, [[{ text: "🚀 Bhejo", callback_data: "s:" + id }, { text: "✖️ Rehne do", callback_data: "c:" + id }]]);
+  return say(env, `Yeh post bhejni hai?\n➡️ ${chatsOf(cfg).join(", ")}\n\n${text}`, [[{ text: "🚀 Bhejo", callback_data: "s:" + id }, { text: "✖️ Rehne do", callback_data: "c:" + id }],
+    ...(["raw", "policy"].includes(d.kind) ? [[{ text: "⏰ Baad mein bhejo", callback_data: "l:" + id }]] : [])]);
 }
 
 async function doUpdate(env, cfg, log, id, type) {
@@ -508,6 +557,7 @@ calls → aaj ki calls, buttons ke saath
 close → Market close post
 book → Profit booking post
 policy → Our policy post
+schedule → tay waqt wali posts (post bhejo, phir ⏰ Baad mein dabao)
 /app → website wale app se jodne ka code`;
 
 async function onText(env, origin, raw) {
@@ -524,6 +574,23 @@ async function onText(env, origin, raw) {
     const text = raw.trim();
     if (text.length > 3800) return say(env, `⚠️ Post bahut lambi hai (${text.length} akshar). 3800 tak rakho ya do hisson mein bhejo.`);
     return ask(env, cfg, log, { kind: "raw", text });
+  }
+  if (/^\/?schedule$/.test(t)) {
+    const list = (await listSched(env)).filter(s => s.st === 0);
+    if (!list.length) return say(env, "Koi post schedule nahi hai." + await tickWarn(env));
+    for (const s of list) await say(env, `⏰ ${whenText(s.at)}\n➡️ ${s.chats.join(", ")}\n\n${s.text}`, [[{ text: "🗑 Hatao", callback_data: "z:" + s.id }]]);
+    const w = await tickWarn(env); return w ? say(env, w.trim()) : undefined;
+  }
+  const at = parseWhen(t);
+  if (at) {   // ⏰ Baad mein ke baad ka time
+    const w = await env.DB.prepare("SELECT at, v FROM kv WHERE k = 'later'").first();
+    if (w && Date.now() - w.at < DRAFT_MS) {
+      if (at < Date.now()) return say(env, `${whenText(at)} nikal chuka hai. Aage ka time likho, jaise: kal 9:00`);
+      await take(env, "later");
+      const row = await take(env, "d:" + w.v); if (!row) return say(env, "Yeh post ab nahi mili, dobara bhejo.");
+      const text = draftText(cfg, log, JSON.parse(row.v)), err = await addSched(env, { id: w.v, at, chats: chatsOf(cfg), text });
+      return say(env, err ? "⚠️ " + err : `✅ ${whenText(at)} ko jayegi.\n➡️ ${chatsOf(cfg).join(", ")}${await tickWarn(env)}`, err ? null : [[{ text: "🗑 Hatao", callback_data: "z:" + w.v }]]);
+    }
   }
   const m = t.match(/^\/?(close|book|policy)$/); if (m) return ask(env, cfg, log, { kind: m[1] });
   if (["/calls", "calls", "call", "list"].includes(t)) {
@@ -553,6 +620,11 @@ async function onButton(env, q) {
   const [k, a, b] = String(q.data || "").split(":");
   const clear = () => q.message && tg(env.CONTROL_TOKEN, "editMessageReplyMarkup", { chat_id: env.OWNER_ID, message_id: q.message.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => { });
   if (k === "c") { await take(env, "d:" + a); await clear(); return say(env, "Theek hai, nahi bheji."); }
+  if (k === "z") { const ok = await delSched(env, a); await clear(); return say(env, ok ? "🗑 Schedule se hata di." : "Yeh post ab schedule mein nahi hai."); }
+  if (k === "l") {
+    await env.DB.prepare("INSERT INTO kv (k, at, v) VALUES ('later', ?, ?) ON CONFLICT(k) DO UPDATE SET at = excluded.at, v = excluded.v").bind(Date.now(), a).run();
+    return say(env, "⏰ Kab bhejna hai? Time likho:\n9:15\nkal 9:15\n28/12 3:30 pm");
+  }
   const cfg = await getCfg(env), log = await getLog(env);
   use(cfg, log);
   if (k === "s") {
@@ -597,7 +669,7 @@ export default {
     if (path === "/setup" && request.method === "GET") {
       await init(env);
       const r = await tg(env.CONTROL_TOKEN, "setWebhook", { url: url.origin + "/tg", secret_token: await hookKey(env), allowed_updates: ["message", "callback_query"] });
-      await tg(env.CONTROL_TOKEN, "setMyCommands", { commands: [["calls", "Aaj ki calls"], ["close", "Market close post"], ["book", "Profit booking post"], ["policy", "Our policy post"], ["app", "App se jodne ka code"], ["help", "Tareeka"]].map(([command, description]) => ({ command, description })) });
+      await tg(env.CONTROL_TOKEN, "setMyCommands", { commands: [["calls", "Aaj ki calls"], ["close", "Market close post"], ["book", "Profit booking post"], ["policy", "Our policy post"], ["schedule", "Tay waqt wali posts"], ["app", "App se jodne ka code"], ["help", "Tareeka"]].map(([command, description]) => ({ command, description })) });
       const me = await tg(env.CHANNEL_TOKEN, "getMe", {});
       return txt((r.ok ? "✅ Control bot jud gaya. Telegram mein use /help bhejo." : "❌ Control bot nahi juda: " + (r.description || "Error")) + (me.ok ? "\n✅ Channel wala bot: @" + me.result.username : "\n❌ CHANNEL_TOKEN galat hai"));
     }
@@ -615,13 +687,20 @@ export default {
       } catch (e) { await say(env, "⚠️ Gadbad: " + (e.message || e) + "\nChannel dekh kar hi dobara bhejein.").catch(() => { }); }
       return txt("ok");
     }
-    if (path === "/sync" && request.method === "POST") {
+    if (["/sync", "/schedule"].includes(path) && request.method === "POST") {
       const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "Content-Type": "application/json", ...cors } });
       if (request.headers.get("Authorization") !== "Bearer " + await appKey(env)) return json({ ok: false }, 401);
       const raw = await request.text(); if (raw.length > 1e6) return json({ ok: false }, 413);
       let b; try { b = JSON.parse(raw); } catch { return json({ ok: false }, 400); }
+      if (path === "/schedule") try {
+        await init(env);
+        if (b.op === "add") { const err = await addSched(env, b); if (err) return json({ ok: false, err }); }
+        if (b.op === "del" && !(await delSched(env, b.id))) return json({ ok: false, err: "Yeh post ab schedule mein nahi hai." });
+        return json({ ok: true, list: await listSched(env), tick: await lastTick(env) });
+      } catch { return json({ ok: false, err: "Server error" }, 500); }
       try { await init(env); return json(await onSync(env, b)); } catch { return json({ ok: false }, 500); }
     }
     return txt("Post Maker control chal raha hai.");
   },
+  async scheduled(event, env) { await runSched(env); },   // har minute (Cron Trigger)
 };

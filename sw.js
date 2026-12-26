@@ -1,6 +1,6 @@
 ﻿// Offline support: page pehle internet se (taaki update turant mile), na mile toh save ki hui copy.
 // Telegram API ki requests ko yeh chhoota bhi nahi.
-const CACHE = "post-maker-v13";
+const CACHE = "post-maker-v14";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./stocks.json",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-maskable-512.png",
   "./icons/apple-touch-icon.png", "./icons/favicon-32.png"];
