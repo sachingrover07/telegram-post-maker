@@ -87,6 +87,11 @@ export async function nseApi(path) {
   } catch (e) { err = e; }
   throw err;
 }
+// Nayi list jis saal ki hai, us saal ki purani hatao; baaki saal rehne do
+export function mergeHolidays(saved, fresh) {
+  const years = new Set(fresh.map(h => h.date.slice(0, 4)));
+  return [...saved.filter(h => !years.has(h.date.slice(0, 4))), ...fresh].sort((a, b) => a.date.localeCompare(b.date));
+}
 // GIFT Nifty: sabse paas wali expiry ka future, sirf aaj ka bhaav
 export function pickGift(list, today) {
   const c = (list || []).filter(x => x.SYMBOL === "NIFTY" && x.INSTRUMENTTYPE === "FUTIDX" && isoDay(x.TIMESTMP) === today && isoDay(x.EXPIRYDATE) >= today)

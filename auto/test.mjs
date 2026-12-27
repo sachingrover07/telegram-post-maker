@@ -1,7 +1,7 @@
 // node auto/test.mjs : quiz aur seekh ki list Telegram ki had mein hai ya nahi
 import assert from "node:assert/strict";
 import { QUIZ, SEEKH } from "./content.mjs";
-import { pickGift, pickFii, pickYahoo, sortWorld } from "./market.mjs";
+import { pickGift, pickFii, pickYahoo, sortWorld, mergeHolidays } from "./market.mjs";
 QUIZ.forEach(([qh, qp, o, ok, eh, ep], i) => {
   for (const q of [qh, qp]) assert(q && q.length <= 270, "sawaal " + i);
   for (const l of Array.isArray(o) ? [o] : [o.hi, o.pa]) { assert.equal(l.length, 4, "options " + i); assert.equal(new Set(l).size, 4); assert(l.every(x => x.length <= 100)); }
@@ -28,3 +28,7 @@ const nk = Y(60245.04, -0.611, 1798181103, "Asia/Tokyo"), q = { "Dow Jones": dow
 assert.equal(sortWorld(q, "2026-12-28").us.day, "2026-12-24"); assert.equal(sortWorld(q, "2026-12-28").asia.length, 0); assert.equal(sortWorld(q, "2026-12-28").crude, null);
 assert.equal(sortWorld(q, "2026-12-25").asia.length, 1); assert.equal(sortWorld(q, "2026-12-31").us, null); assert.equal(sortWorld({}, "2026-12-28").us, null);
 console.log("✓ Subah ka data: taaza aata hai, purana chhoot jata hai");
+const hd = (date, name = "x") => ({ date, name });
+assert.deepEqual(mergeHolidays([hd("2026-01-26"), hd("2026-03-03")], [hd("2027-01-26")]).map(h => h.date), ["2026-01-26", "2026-03-03", "2027-01-26"]);
+assert.deepEqual(mergeHolidays([hd("2026-01-26"), hd("2026-03-03")], [hd("2026-03-04")]).map(h => h.date), ["2026-03-04"]);
+console.log("✓ Chhutti ki list: naya saal judta hai, usi saal ki purani badalti hai");

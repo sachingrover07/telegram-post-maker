@@ -6,7 +6,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { publicEncrypt, constants } from "node:crypto";
 import { QUIZ, SEEKH } from "./content.mjs";
-import { indices, movers, expiries, ytVideos, giftNifty, fiiDii, world, nseApi } from "./market.mjs";
+import { indices, movers, expiries, ytVideos, giftNifty, fiiDii, world, nseApi, mergeHolidays } from "./market.mjs";
 
 const job = process.argv[2];
 const cfg = JSON.parse(readFileSync(new URL("./schedule.json", import.meta.url), "utf8"));
@@ -54,14 +54,22 @@ async function nseHolidays() {
   const j = await nseApi("holiday-master?type=trading");
   return (j.CM || []).map(h => { const [d, m, y] = h.tradingDate.split("-"); return { date: `${y}-${MON[m]}-${d}`, name: h.description.replace(/\*/g, "").trim() }; });
 }
+// Pichhli baar mili list: auto/state/holidays.json. NSE kabhi kabhi GitHub ko mana kar deta hai (403), tab yahi chalti hai
+const holFile = new URL("./state/holidays.json", import.meta.url);
 async function loadHolidays() {
+  let saved = []; try { saved = JSON.parse(readFileSync(holFile, "utf8")); } catch {}
+
   const map = new Map();
   for (const d of cfg.skipDates || []) map.set(d, "Market holiday");
   for (const h of cfg.holidays || []) map.set(h.date, h.name);
-  let source = "schedule.json";
+  for (const h of saved) map.set(h.date, h.name);
+  let source = saved.length ? `pichhli save ki hui (${saved.length})` : "schedule.json";
   if (!DRY) try {
     const n = await nseHolidays();
-    if (n.length) { for (const h of n) map.set(h.date, h.name); source = `NSE website (${n.length})`; }
+    if (n.length) { for (const h of n) map.set(h.date, h.name); source = `NSE website (${n.length})`;
+      const all = mergeHolidays(saved, n);
+      if (!TEST && JSON.stringify(all) !== JSON.stringify(saved)) { mkdirSync(new URL("./state/", import.meta.url), { recursive: true }); writeFileSync(holFile, "[\n" + all.map(h => " " + JSON.stringify(h)).join(",\n") + "\n]\n"); console.log(`Holiday list save ki: ${all.length}`); }
+    }
   } catch (e) { console.log("NSE list nahi mili: " + (e.message || e)); }
   console.log(`Holiday list: ${source}`);
   return { map, source };
