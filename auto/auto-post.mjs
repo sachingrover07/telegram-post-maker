@@ -6,7 +6,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { publicEncrypt, constants } from "node:crypto";
 import { QUIZ, SEEKH } from "./content.mjs";
-import { indices, movers, expiries, ytVideos } from "./market.mjs";
+import { indices, movers, expiries, ytVideos, giftNifty, fiiDii, world, nseApi } from "./market.mjs";
 
 const job = process.argv[2];
 const cfg = JSON.parse(readFileSync(new URL("./schedule.json", import.meta.url), "utf8"));
@@ -51,13 +51,7 @@ async function tg(method, body) {
 // NSE ki website se roz taazi list; na mile toh schedule.json ki "holidays" + "skipDates"
 const MON = { Jan: "01", Feb: "02", Mar: "03", Apr: "04", May: "05", Jun: "06", Jul: "07", Aug: "08", Sep: "09", Oct: "10", Nov: "11", Dec: "12" };
 async function nseHolidays() {
-  const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36";
-  const page = "https://www.nseindia.com/resources/exchange-communication-holidays";
-  const home = await fetch(page, { headers: { "User-Agent": UA, Accept: "text/html", "Accept-Language": "en-US,en;q=0.9" }, signal: AbortSignal.timeout(15000) });
-  const cookie = (home.headers.getSetCookie ? home.headers.getSetCookie() : []).map(c => c.split(";")[0]).join("; ");
-  const r = await fetch("https://www.nseindia.com/api/holiday-master?type=trading", {
-    headers: { "User-Agent": UA, Accept: "application/json", "Accept-Language": "en-US,en;q=0.9", Referer: page, cookie }, signal: AbortSignal.timeout(15000) });
-  const j = await r.json();
+  const j = await nseApi("holiday-master?type=trading");
   return (j.CM || []).map(h => { const [d, m, y] = h.tradingDate.split("-"); return { date: `${y}-${MON[m]}-${d}`, name: h.description.replace(/\*/g, "").trim() }; });
 }
 async function loadHolidays() {
@@ -207,16 +201,24 @@ async function toBrands(make, extra) {
 async function morning(H) {
   let d = addDays(todayIST(), -1);
   for (let i = 0; i < 10 && !isOpen(H, d); i++) d = addDays(d, -1);
-  const [ix, ex] = await Promise.all([indices(d), expiries(d)]);
+  const [ix, ex, gift, fd, w] = await Promise.all([indices(d), expiries(d), giftNifty(todayIST()), fiiDii(d), world(todayIST())]);
   if (!ix) { failed++; lines.push(`${d} ka data nahi mila, post nahi bheji`); return; }
+  const miss = [!gift && "GIFT Nifty", !w.us && "US market", !w.asia.length && "Asia market", !w.crude && "Crude", !fd && "FII/DII"].filter(Boolean);
+  if (miss.length) lines.push(`ℹ️ Taaza data nahi mila, isliye post mein nahi hai: ${miss.join(", ")}`);
+  const pc = x => `${x.pct < 0 ? "🔴" : "🟢"} ${sign(x.pct)}%`, cr = n => `${n < 0 ? "🔴 −" : "🟢 +"}₹${Math.round(Math.abs(n)).toLocaleString("en-IN")} crore`;
   const next = Object.fromEntries(Object.entries(ex).map(([k, v]) => [k, v.find(x => x >= todayIST())]).filter(x => x[1]));
   const now = Object.keys(next).filter(k => next[k] === todayIST()), later = Object.keys(next).filter(k => next[k] !== todayIST());
   await toBrands(l => { const hi = l === "hi"; return [
     hi ? "🌅 GOOD MORNING TRADERS" : "🌅 SAT SRI AKAL TRADERS", `📅 ${fullDate(todayIST())}`, "",
+    gift && `🎁 GIFT NIFTY: ${move(gift)}`, "",
+    w.us && `🇺🇸 US market (${shortDate(w.us.day)} ${hi ? "ka" : "da"} close)\n${w.us.list.map(([k, x]) => `${k}: ${pc(x)}`).join("\n")}`, "",
+    w.asia.length ? `🌏 Asia market (${hi ? "abhi" : "hune"})\n${w.asia.map(([k, x]) => `${k}: ${pc(x)}`).join("\n")}` : null, "",
+    w.crude && `🛢 Brent crude: $${inr(w.crude.close)} ${pc(w.crude)}`, "",
     `📊 ${hi ? "Pichhla close" : "Pichhla close"} (${fullDate(d).replace(/,? \d{4}$/, "")})`,
     `NIFTY 50: ${move(ix.NIFTY)}`, `BANK NIFTY: ${move(ix.BANKNIFTY)}`, ix.SENSEX && `SENSEX: ${move(ix.SENSEX)}`, "",
     ix.NIFTY.high && ix.NIFTY.low && `📏 NIFTY ${hi ? "ka pichhla" : "da pichhla"} High ${inr(ix.NIFTY.high)} | Low ${inr(ix.NIFTY.low)}`,
     ix.VIX && ix.VIX.close && `🌡 India VIX: ${inr(ix.VIX.close)}`, "",
+    fd && `💰 FII/DII cash (${shortDate(d)})\nFII: ${cr(fd.fii)}\nDII: ${cr(fd.dii)}`, "",
     now.length ? `⏰ ${hi ? "Aaj expiry hai" : "Ajj expiry hai"}: ${now.join(", ")}` : null,
     later.length ? `🗓 ${hi ? "Agli expiry" : "Agli expiry"}: ${later.map(k => `${k} ${shortDate(next[k])}`).join(" | ")}` : null, "",
     hi ? "📌 Pehle plan, phir trade. SL ke bina entry nahi." : "📌 Pehlan plan, phir trade. SL ton bina entry nahi.", "", EDU,

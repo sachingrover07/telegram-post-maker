@@ -66,6 +66,72 @@ export async function expiries(day) {
   try { if (b) read(b, ["SENSEX"]); } catch (e) { console.log("BSE expiry: " + e.message); }
   return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, [...v].sort()]));
 }
+// ================= Subah ke post ka extra data =================
+// Har cheez tabhi milti hai jab taazi ho. Purani ya adhoori ho toh null, aur post mein woh line nahi aati.
+const MON = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+// "24-Dec-2026 06:58:10" → "2026-12-24"
+const isoDay = s => { const x = /^(\d{1,2})-([A-Za-z]{3})-(\d{4})/.exec(s || ""), i = x ? MON.indexOf(x[2].toLowerCase()) : -1; return i < 0 ? null : `${x[3]}-${String(i + 1).padStart(2, "0")}-${x[1].padStart(2, "0")}`; };
+const val = v => v === null || v === undefined || String(v).trim() === "" || !Number.isFinite(Number(v)) ? null : Number(v);
+const dayIn = (sec, timeZone) => new Date(sec * 1000).toLocaleDateString("en-CA", { timeZone });
+
+// NSE ki API: pehle page se cookie, phir data. nseindia.com ab nseindia.in par bhejta hai, isliye pehle wahi
+export async function nseApi(path) {
+  let err;
+  for (const base of ["https://www.nseindia.in", "https://www.nseindia.com"]) try {
+    const page = base + "/resources/exchange-communication-holidays", h = { ...UA, "Accept-Language": "en-US,en;q=0.9" };
+    const home = await fetch(page, { headers: { ...h, Accept: "text/html" }, signal: AbortSignal.timeout(15000) });
+    const cookie = home.headers.getSetCookie().map(c => c.split(";")[0]).join("; ");
+    const r = await fetch(base + "/api/" + path, { headers: { ...h, Accept: "application/json", Referer: page, cookie }, signal: AbortSignal.timeout(15000) });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return await r.json();
+  } catch (e) { err = e; }
+  throw err;
+}
+// GIFT Nifty: sabse paas wali expiry ka future, sirf aaj ka bhaav
+export function pickGift(list, today) {
+  const c = (list || []).filter(x => x.SYMBOL === "NIFTY" && x.INSTRUMENTTYPE === "FUTIDX" && isoDay(x.TIMESTMP) === today && isoDay(x.EXPIRYDATE) >= today)
+    .sort((a, b) => isoDay(a.EXPIRYDATE).localeCompare(isoDay(b.EXPIRYDATE)))[0];
+  if (!c) return null;
+  const o = { close: val(c.LASTPRICE), chg: val(c.DAYCHANGE), pct: val(c.PERCHANGE) };
+  return o.close > 0 && o.chg !== null && o.pct !== null ? o : null;
+}
+export async function giftNifty(today) {
+  const b = await get("https://www.nseix.com/api/market-rate?type=derivatives");
+  try { const g = b && pickGift(JSON.parse(b).data, today); if (g) return g; } catch (e) { console.log("GIFT Nifty: " + e.message); }
+  try { return pickGift([(await nseApi("marketStatus")).giftnifty].filter(Boolean), today); } catch (e) { console.log("GIFT Nifty (NSE): " + e.message); return null; }
+}
+// FII/DII cash market, ₹ crore: sirf pichhle trading din (day) ka
+export function pickFii(list, day) {
+  const f = rx => { const x = (Array.isArray(list) ? list : []).find(r => rx.test(r.category) && isoDay(r.date) === day); return x ? val(x.netValue) : null; };
+  const o = { fii: f(/^FII/i), dii: f(/^DII/i) };
+  return o.fii === null || o.dii === null ? null : o;
+}
+export async function fiiDii(day) {
+  try { return pickFii(await nseApi("fiidiiTradeReact"), day); } catch (e) { console.log("FII/DII: " + e.message); return null; }
+}
+// Yahoo: { close, chg, pct, day (us desh ki tareekh), dayIST }
+export function pickYahoo(json) {
+  const m = json?.chart?.result?.[0]?.meta, close = val(m?.regularMarketPrice), pct = val(m?.regularMarketChangePercent);
+  if (!(close > 0) || pct === null || Math.abs(pct) > 25 || !m.regularMarketTime) return null;
+  return { close, pct, chg: close - close / (1 + pct / 100), day: dayIn(m.regularMarketTime, m.exchangeTimezoneName), dayIST: dayIn(m.regularMarketTime, "Asia/Kolkata") };
+}
+async function yahoo(sym) {
+  const b = await get(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=1d&range=5d`);
+  try { return b && pickYahoo(JSON.parse(b)); } catch (e) { console.log(sym + ": " + e.message); return null; }
+}
+// US: aakhri band hua session (tareekh saath). Asia aur crude: sirf aaj ka chalta bhaav
+export function sortWorld(q, today) {
+  const us = ["Dow Jones", "S&P 500", "Nasdaq"].filter(k => q[k]), day = us.map(k => q[k].day).sort().at(-1);
+  const old = day ? (Date.parse(today) - Date.parse(day)) / 864e5 : 99;
+  return { us: old >= 1 && old <= 5 ? { day, list: us.filter(k => q[k].day === day).map(k => [k, q[k]]) } : null,
+    asia: ["Nikkei", "Hang Seng", "Kospi"].filter(k => q[k] && q[k].day === today).map(k => [k, q[k]]),
+    crude: q.crude && q.crude.dayIST === today ? q.crude : null };
+}
+export async function world(today) {
+  const S = { "Dow Jones": "^DJI", "S&P 500": "^GSPC", Nasdaq: "^IXIC", Nikkei: "^N225", "Hang Seng": "^HSI", Kospi: "^KS11", crude: "BZ=F" };
+  return sortWorld(Object.fromEntries(await Promise.all(Object.entries(S).map(async ([k, s]) => [k, await yahoo(s)]))), today);
+}
+
 const unxml = s => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
 export async function ytVideos(id) {
   const b = await get("https://www.youtube.com/feeds/videos.xml?channel_id=" + id); if (!b) return null;
