@@ -19,7 +19,7 @@ on:
         description: "Kya bhejna hai"
         required: true
         type: choice
-        options: [check, find_me, market_poll, promo, day_poll, holiday_notice, morning, recap, quiz, seekh, youtube, members, pin_message]
+        options: [check, find_me, market_poll, promo, day_poll, holiday_notice, morning, recap, quiz, seekh, youtube, members, pin_message, pin_update]
       test:
         description: "Sirf mujhe bhejo (channel par nahi)"
         type: boolean

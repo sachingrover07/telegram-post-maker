@@ -13,7 +13,7 @@ const cfg = JSON.parse(readFileSync(new URL("./schedule.json", import.meta.url),
 const token = process.env.TELEGRAM_BOT_TOKEN || "";
 const DRY = process.env.DRY_RUN === "1";
 const ADMIN = (process.env.ADMIN_CHAT_ID || "").trim();   // report yahan jayegi (GitHub Secret)
-const JOB_NAME = { holiday_notice: "🏖 Holiday notice", market_poll: "📊 Market open poll", promo: "📣 Promo", day_poll: "🌟 Din kaisa raha poll", morning: "🌅 Subah ka post", recap: "📊 Market recap", quiz: "🧠 Quiz", seekh: "📖 Aaj ki seekh", youtube: "🎬 Naya video", members: "👥 Member report", pin_message: "📌 Pin message", check: "🔎 Check", find_me: "🔎 ID" };
+const JOB_NAME = { holiday_notice: "🏖 Holiday notice", market_poll: "📊 Market open poll", promo: "📣 Promo", day_poll: "🌟 Din kaisa raha poll", morning: "🌅 Subah ka post", recap: "📊 Market recap", quiz: "🧠 Quiz", seekh: "📖 Aaj ki seekh", youtube: "🎬 Naya video", members: "👥 Member report", pin_message: "📌 Pin message", pin_update: "📌 Pin message ka badlaav", check: "🔎 Check", find_me: "🔎 ID" };
 const nowIST = () => new Date().toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true });
 const lines = [];   // report ki lines
 
@@ -39,7 +39,7 @@ if (!allChats.length) stop("schedule.json mein koi channel nahi, kuch nahi bheja
 // Kisi bhi post mein brand ka naam nahi jaana chahiye (sirf dikhne wala text; button ka link nahi)
 const BRAND_RX = /stock\s*market\s*guru|guru\s*ji|sp\s*trader|गुरु\s*जी|ਐਸ\s*ਪੀ\s*ਟ੍ਰੇਡਰ/i;
 async function tg(method, body) {
-  if (/^send/.test(method) && BRAND_RX.test([body.text, body.question, body.explanation, ...(body.options || []).map(o => o.text)].filter(Boolean).join("\n")))
+  if (/^(send|edit)/.test(method) && BRAND_RX.test([body.text, body.question, body.explanation, ...(body.options || []).map(o => o.text)].filter(Boolean).join("\n")))
     return { ok: false, description: "post mein brand ka naam hai, isliye nahi bheji" };
   if (DRY) { console.log(process.env.DRY_FULL ? `[DRY] ${method} -> ${body.chat_id}\n${body.text || body.question + "\n" + JSON.stringify(body.options) + "\n" + (body.explanation || "")}\n` : `[DRY] ${method} -> ${body.chat_id}: ${String(body.text || body.question || "").split("\n")[0]}`); return { ok: true, result: { message_id: 1 } }; }
   const r = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
@@ -117,10 +117,18 @@ async function sendPoll(p) {
 const siteButtons = (web, brand) => !web ? [] : [[{ text: brand === "sp" ? "📚 ਸਾਰੀਆਂ 8 books ਦੇਖੋ" : "📚 Sabhi 8 books dekho", url: new URL("combo.html", web).href }],
   [{ text: brand === "sp" ? "📖 Free chapter ਪੜ੍ਹੋ" : "📖 Free chapter padho", url: new URL("books.html", web).href }, { text: "📒 Trading Journal", url: new URL("journal.html", web).href }]];
 // Ek hi baar haath se bhejne wala swagat message; pin aap Telegram mein karte ho
-async function pinMessage() {
-  await toBrands((l, brand) => cfg.pinText[brand], (l, brand) => { const pa = brand === "sp", at = p => "https://stockmarketguruji.co.in/" + p; return { reply_markup: { inline_keyboard: [
+const pinButtons = (l, brand) => { const pa = brand === "sp", at = p => "https://stockmarketguruji.co.in/" + p; return { reply_markup: { inline_keyboard: [
     [{ text: pa ? "📖 Free chapter ਪੜ੍ਹੋ" : "📖 Free chapter padho", url: at("books.html") }],
-    [{ text: "🎮 Free Paper Trading", url: at("paper-trading.html") }], [{ text: "🧮 Free Tools", url: at("tools.html") }, { text: "📒 Trading Journal", url: at("journal.html") }]] } }; });
+    [{ text: "🎮 Free Paper Trading", url: at("paper-trading.html") }], [{ text: "🧮 Free Tools", url: at("tools.html") }, { text: "📒 Trading Journal", url: at("journal.html") }]] } }; };
+const pinMessage = () => toBrands((l, brand) => cfg.pinText[brand], pinButtons);
+// Channel mein pehle se pin kiya hua swagat message naye text se badlo (naya message nahi jata, notification bhi nahi)
+async function pinUpdate() {
+  for (const [brand, l] of EACH) for (const ch of chans[brand] || []) {
+    const c = await tg("getChat", { chat_id: ch }), p = c.ok && c.result.pinned_message, text = cfg.pinText[brand];
+    if (!p || !(p.text || "").startsWith("👋")) { report(ch, { ok: false, description: c.ok ? "swagat message pin nahi mila" : c.description }); continue; }
+    if (p.text.trim() === text.trim()) { lines.push(`• ${ch}: pehle se sahi`); console.log(`• ${ch}: pehle se sahi`); continue; }
+    report(ch, await tg("editMessageText", { chat_id: ch, message_id: p.message_id, text: html(text), parse_mode: "HTML", link_preview_options: { is_disabled: true }, ...pinButtons(l, brand) }));
+  }
 }
 async function sendPromo() {
   // Har din alag wording: saal ke din ke hisaab se baari baari
@@ -357,6 +365,7 @@ else if (job === "market_poll") await sendPoll(cfg.polls.market);
 else if (job === "day_poll") await sendPoll(cfg.polls.day);
 else if (job === "promo") await sendPromo();
 else if (job === "pin_message") await pinMessage();
+else if (job === "pin_update") await pinUpdate();
 else if (job === "morning") await morning(H);
 else if (job === "recap") { if (!(await recap())) process.exit(0); }
 else if (job === "quiz") await quiz();
