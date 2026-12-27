@@ -1918,7 +1918,7 @@
         "🌐 Share market sikhan layi website LIVE hai!\n\n👉 {web}\n\nFree vich ki milega:\n📊 Daily Market Recap: NIFTY, BANKNIFTY, top gainers te losers\n🔎 Stock Screener te PCR (din de ant da data)\n🧮 IV te Greeks, Brokerage te SIP Calculator\n📅 Market Holidays te Expiry Calendar\n📖 Share market de 100+ shabad saukhi bhasha vich\n🎓 Free lessons, Hindi te English dohan vich\n\n📸 Instagram: {insta}\n▶️ YouTube: {yt}\n\n🔖 Website save kar lo, roz kamm aaugi!\n\n⚠️Educational purpose only.",
         "🔥 Sade naal har jagah judo!\n\n📸 Instagram te FOLLOW karo:\n👉 {insta}\n\n▶️ YouTube te SUBSCRIBE karo:\n👉 {yt}\n\n🌐 Website te free tools te lessons:\n👉 {web}\n\n📊 Trading di seekh, market update te option study, sab ik jagah.\n🔔 Notification ON rakho, koi update miss na hove!\n\n⚠️Educational purpose only.",
         "📈 Ajj market kiven reha? Ik page te dekho!\n\n🌐 Website: {web}\n✅ Roz shaam da Market Recap\n✅ Free calculators: IV, Brokerage, SIP\n✅ Hindi te English dohan vich\n\nSanu follow karo 👇\n📸 Instagram: {insta}\n▶️ YouTube: {yt}\n\n⚠️Educational purpose only.",
-        "🙏 Sat Sri Akal dosto!\n\nJe tuhanu ethe diyan posts changiyan lagdiyan ne, taan sade naal ethe vi judo 💙\n\n📸 Instagram te FOLLOW: {insta}\n▶️ YouTube te SUBSCRIBE: {yt}\n🌐 Free tools te lessons: {web}\n\n🔔 Bell icon dabauna na bhullna!\n\n⚠️Educational purpose only."
+        "🙏 Hello dosto!\n\nJe tuhanu ethe diyan posts changiyan lagdiyan ne, taan sade naal ethe vi judo 💙\n\n📸 Instagram te FOLLOW: {insta}\n▶️ YouTube te SUBSCRIBE: {yt}\n🌐 Free tools te lessons: {web}\n\n🔔 Bell icon dabauna na bhullna!\n\n⚠️Educational purpose only."
       ].join("\n\n---\n\n"),
       btns: true, pin: false
     }
@@ -1949,7 +1949,7 @@
   const varIndex = P => { const n = variants(P).length; return n ? (P.next || 0) % n : 0; };
   // Link khaali ho toh uski line post se hata do
   // Pehle se save wording mein bhi naam badlo. Jis link mein brand ka naam ho woh text mein nahi, sirf neeche ke button mein.
-  const NAME_FIX = [["Stock Market Guru Ji ki website LIVE hai!", "Hamari website LIVE hai!"], ["Stock Market Guru Ji se har jagah judiye!", "Hamare saath har jagah judiye!"], ["Stock Market Guru Ji ko follow karo 👇", "Humein follow karo 👇"], ["SP Trader Punjabi naal har jagah judo!", "Sade naal har jagah judo!"], ["SP Trader Punjabi nu follow karo 👇", "Sanu follow karo 👇"]];
+  const NAME_FIX = [["Stock Market Guru Ji ki website LIVE hai!", "Hamari website LIVE hai!"], ["Stock Market Guru Ji se har jagah judiye!", "Hamare saath har jagah judiye!"], ["Stock Market Guru Ji ko follow karo 👇", "Humein follow karo 👇"], ["SP Trader Punjabi naal har jagah judo!", "Sade naal har jagah judo!"], ["SP Trader Punjabi nu follow karo 👇", "Sanu follow karo 👇"], ["Sat Sri Akal dosto!", "Hello dosto!"]];
   const named = P => ["insta", "yt", "web"].filter(k => BRAND_RX.test(fixUrl(P[k])));
   function promoText(P) {
     let t = variants(P)[varIndex(P)] || "";
