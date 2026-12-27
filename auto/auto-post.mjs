@@ -13,7 +13,7 @@ const cfg = JSON.parse(readFileSync(new URL("./schedule.json", import.meta.url),
 const token = process.env.TELEGRAM_BOT_TOKEN || "";
 const DRY = process.env.DRY_RUN === "1";
 const ADMIN = (process.env.ADMIN_CHAT_ID || "").trim();   // report yahan jayegi (GitHub Secret)
-const JOB_NAME = { holiday_notice: "🏖 Holiday notice", market_poll: "📊 Market open poll", promo: "📣 Promo", day_poll: "🌟 Din kaisa raha poll", morning: "🌅 Subah ka post", recap: "📊 Market recap", quiz: "🧠 Quiz", seekh: "📖 Aaj ki seekh", youtube: "🎬 Naya video", members: "👥 Member report", check: "🔎 Check", find_me: "🔎 ID" };
+const JOB_NAME = { holiday_notice: "🏖 Holiday notice", market_poll: "📊 Market open poll", promo: "📣 Promo", day_poll: "🌟 Din kaisa raha poll", morning: "🌅 Subah ka post", recap: "📊 Market recap", quiz: "🧠 Quiz", seekh: "📖 Aaj ki seekh", youtube: "🎬 Naya video", members: "👥 Member report", pin_message: "📌 Pin message", check: "🔎 Check", find_me: "🔎 ID" };
 const nowIST = () => new Date().toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true });
 const lines = [];   // report ki lines
 
@@ -116,6 +116,12 @@ async function sendPoll(p) {
 // Website ke button: seedha books, free chapter aur journal ke page par
 const siteButtons = (web, brand) => !web ? [] : [[{ text: brand === "sp" ? "📚 ਸਾਰੀਆਂ 8 books ਦੇਖੋ" : "📚 Sabhi 8 books dekho", url: new URL("combo.html", web).href }],
   [{ text: brand === "sp" ? "📖 Free chapter ਪੜ੍ਹੋ" : "📖 Free chapter padho", url: new URL("books.html", web).href }, { text: "📒 Trading Journal", url: new URL("journal.html", web).href }]];
+// Ek hi baar haath se bhejne wala swagat message; pin aap Telegram mein karte ho
+async function pinMessage() {
+  await toBrands((l, brand) => cfg.pinText[brand], (l, brand) => { const pa = brand === "sp", at = p => "https://stockmarketguruji.co.in/" + p; return { reply_markup: { inline_keyboard: [
+    [{ text: pa ? "📖 Free chapter ਪੜ੍ਹੋ" : "📖 Free chapter padho", url: at("books.html") }],
+    [{ text: "🎮 Free Paper Trading", url: at("paper-trading.html") }], [{ text: "🧮 Free Tools", url: at("tools.html") }, { text: "📒 Trading Journal", url: at("journal.html") }]] } }; });
+}
 async function sendPromo() {
   // Har din alag wording: saal ke din ke hisaab se baari baari
   const d = new Date(todayIST() + "T00:00:00Z"), day = Math.floor((d - new Date(Date.UTC(d.getUTCFullYear(), 0, 1))) / 864e5);
@@ -350,6 +356,7 @@ if (job === "check") {
 else if (job === "market_poll") await sendPoll(cfg.polls.market);
 else if (job === "day_poll") await sendPoll(cfg.polls.day);
 else if (job === "promo") await sendPromo();
+else if (job === "pin_message") await pinMessage();
 else if (job === "morning") await morning(H);
 else if (job === "recap") { if (!(await recap())) process.exit(0); }
 else if (job === "quiz") await quiz();
