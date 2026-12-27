@@ -205,8 +205,8 @@ const paDate = (ds, full) => { const t = `${Number(ds.slice(8))} ${PA_MON[Number
 const MORNING_TEXT = {
   hi: { us: d => `US market (${d} ka close)`, asia: "Asia market (abhi)", crude: "Brent crude", close: "Pichhla close", range: (h, l) => `NIFTY ka pichhla High ${h} | Low ${l}`,
     fd: "FII/DII cash", crore: "crore", now: "Aaj expiry hai", later: "Agli expiry", plan: "Pehle plan, phir trade. SL ke bina entry nahi.", edu: EDU },
-  pa: { us: d => `ਅਮਰੀਕਾ ਦਾ ਬਾਜ਼ਾਰ (${d} ਦਾ ਕਲੋਜ਼)`, asia: "ਏਸ਼ੀਆ ਦੇ ਬਾਜ਼ਾਰ (ਹੁਣੇ)", crude: "ਬ੍ਰੈਂਟ ਕਰੂਡ (ਕੱਚਾ ਤੇਲ)", close: "ਪਿਛਲਾ ਕਲੋਜ਼", range: (h, l) => `NIFTY ਦਾ ਪਿਛਲਾ High ${h} | Low ${l}`,
-    fd: "FII/DII ਕੈਸ਼", crore: "ਕਰੋੜ", now: "ਅੱਜ ਐਕਸਪਾਇਰੀ ਹੈ", later: "ਅਗਲੀ ਐਕਸਪਾਇਰੀ", plan: "ਪਹਿਲਾਂ ਪਲਾਨ, ਫਿਰ ਟ੍ਰੇਡ। SL ਤੋਂ ਬਿਨਾਂ ਐਂਟਰੀ ਨਹੀਂ।", edu: "⚠️ਸਿਰਫ਼ ਸਿੱਖਿਆ ਲਈ। Educational purpose only." },
+  pa: { us: d => `ਅਮਰੀਕਾ ਦਾ ਬਾਜ਼ਾਰ (${d} ਦਾ close)`, asia: "ਏਸ਼ੀਆ ਦੇ ਬਾਜ਼ਾਰ (ਹੁਣੇ)", crude: "Brent crude", close: "ਪਿਛਲਾ close", range: (h, l) => `NIFTY ਦਾ ਪਿਛਲਾ High ${h} | Low ${l}`,
+    fd: "FII/DII cash", crore: "ਕਰੋੜ", now: "ਅੱਜ expiry ਹੈ", later: "ਅਗਲੀ expiry", plan: "ਪਹਿਲਾਂ plan, ਫਿਰ trade। SL ਤੋਂ ਬਿਨਾਂ entry ਨਹੀਂ।", edu: "⚠️ਸਿਰਫ਼ ਸਿੱਖਿਆ ਲਈ। Educational purpose only." },
 };
 async function morning(H) {
   let d = addDays(todayIST(), -1);
