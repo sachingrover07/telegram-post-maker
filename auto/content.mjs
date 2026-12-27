@@ -97,3 +97,8 @@ export const SEEKH = [
   ["Multi Timeframe", "Pehle bade chart par disha dekho, phir chhote chart par entry.\n\n💡 Jaise: 1 ghante ka trend upar, toh 5 minute par sirf upar wali entry dhoondho.", "ਪਹਿਲਾਂ ਵੱਡੇ chart 'ਤੇ ਦਿਸ਼ਾ ਦੇਖੋ, ਫਿਰ ਛੋਟੇ chart 'ਤੇ entry।\n\n💡 ਜਿਵੇਂ: 1 ਘੰਟੇ ਦਾ trend ਉੱਪਰ, ਤਾਂ 5 minute 'ਤੇ ਸਿਰਫ਼ ਉੱਪਰ ਵਾਲੀ entry ਲੱਭੋ।"],
   ["Daily Loss Limit", "Din ka max nuksaan pehle se tay. Wahan pahunche toh screen band.\n\n💡 Jaise: capital ka 2%. Yeh ek niyam revenge trading se bacha sakta hai.", "ਦਿਨ ਦਾ max ਨੁਕਸਾਨ ਪਹਿਲਾਂ ਤੋਂ ਤੈਅ। ਉੱਥੇ ਪਹੁੰਚੇ ਤਾਂ screen ਬੰਦ।\n\n💡 ਜਿਵੇਂ: capital ਦਾ 2%। ਇਹ ਇੱਕ ਨਿਯਮ revenge trading ਤੋਂ ਬਚਾ ਸਕਦਾ ਹੈ।"],
 ];
+
+// Har sawaal / seekh ke neeche kaunsi book ka button (upar wali list ke hi kram mein). Naya jodo toh yahan bhi number jodo
+export const BOOKS = { 1: "Trading Basics", 2: "Technical Analysis", 3: "Smart Money", 4: "Options", 5: "Intraday", 6: "Swing + Investing", 7: "Psychology", 8: "Practice Workbook" };
+export const QUIZ_BOOK = [1, 4, 4, 1, 1, 1, 4, 4, 8, 4, 1, 2, 6, 4, 3, 2, 7, 4, 4, 5, 1, 7, 8, 1, 5, 4, 1, 6, 4, 7];
+export const SEEKH_BOOK = [1, 1, 1, 4, 1, 1, 4, 4, 4, 6, 4, 4, 4, 4, 4, 2, 7, 4, 6, 6, 6, 5, 4, 6, 5, 1, 6, 5, 3, 5];

@@ -5,7 +5,7 @@
 // Token sirf GitHub Secret TELEGRAM_BOT_TOKEN se aata hai, kabhi print nahi hota.
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { publicEncrypt, constants } from "node:crypto";
-import { QUIZ, SEEKH } from "./content.mjs";
+import { QUIZ, SEEKH, BOOKS, QUIZ_BOOK, SEEKH_BOOK } from "./content.mjs";
 import { indices, movers, expiries, ytVideos, giftNifty, fiiDii, world, nseApi, mergeHolidays } from "./market.mjs";
 
 const job = process.argv[2];
@@ -272,15 +272,18 @@ async function recap() {
   return true;
 }
 
+// Usi topic ki book ka page, jahan Chapter 1 free khulta hai
+const bookButton = n => !BOOKS[n] ? {} : { reply_markup: { inline_keyboard: [[{ text: `📖 Free Chapter 1: ${BOOKS[n]}`, url: `https://stockmarketguruji.co.in/book${n === 1 ? "" : "-" + n}.html` }]] } };
 async function quiz() {
+  const book = bookButton(QUIZ_BOOK[workdayNo() % QUIZ.length]);
   const [qh, qp, opts, ok, eh, ep] = QUIZ[workdayNo() % QUIZ.length];
   for (const [brand, l] of EACH) for (const ch of chans[brand] || [])
     report(ch, await tg("sendPoll", { chat_id: ch, question: `🧠 ${l === "hi" ? "Aaj ka quiz" : "ਅੱਜ ਦਾ quiz"}: ${l === "hi" ? qh : qp}`, options: (Array.isArray(opts) ? opts : opts[l]).map(text => ({ text })),
-      type: "quiz", is_anonymous: true, correct_option_id: ok, correct_option_ids: [ok], explanation: l === "hi" ? eh : ep }));
+      type: "quiz", is_anonymous: true, correct_option_id: ok, correct_option_ids: [ok], explanation: l === "hi" ? eh : ep, ...book }));
 }
 async function seekh() {
   const [word, h, p, wp] = SEEKH[workdayNo() % SEEKH.length];
-  await toBrands(l => `📖 ${l === "hi" ? "AAJ KI SEEKH" : "ਅੱਜ ਦੀ ਸਿੱਖਿਆ"}: ${l === "hi" ? word : wp || word}\n\n${l === "hi" ? h : p}\n\n${l === "hi" ? "🔖 Save kar lo, kaam aayega." : "🔖 Save ਕਰ ਲਓ, ਕੰਮ ਆਵੇਗਾ।"}\n\n${MORNING_TEXT[l].edu}`);
+  await toBrands(l => `📖 ${l === "hi" ? "AAJ KI SEEKH" : "ਅੱਜ ਦੀ ਸਿੱਖਿਆ"}: ${l === "hi" ? word : wp || word}\n\n${l === "hi" ? h : p}\n\n${l === "hi" ? "🔖 Save kar lo, kaam aayega." : "🔖 Save ਕਰ ਲਓ, ਕੰਮ ਆਵੇਗਾ।"}\n\n${MORNING_TEXT[l].edu}`, () => bookButton(SEEKH_BOOK[workdayNo() % SEEKH.length]));
 }
 
 // Pehli baar chale toh purane video sirf yaad rakhta hai, bhejta nahi

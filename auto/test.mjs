@@ -1,6 +1,6 @@
 // node auto/test.mjs : quiz aur seekh ki list Telegram ki had mein hai ya nahi
 import assert from "node:assert/strict";
-import { QUIZ, SEEKH } from "./content.mjs";
+import { QUIZ, SEEKH, BOOKS, QUIZ_BOOK, SEEKH_BOOK } from "./content.mjs";
 import { pickGift, pickFii, pickYahoo, sortWorld, mergeHolidays } from "./market.mjs";
 QUIZ.forEach(([qh, qp, o, ok, eh, ep], i) => {
   for (const q of [qh, qp]) assert(q && q.length <= 270, "sawaal " + i);
@@ -32,3 +32,5 @@ const hd = (date, name = "x") => ({ date, name });
 assert.deepEqual(mergeHolidays([hd("2026-01-26"), hd("2026-03-03")], [hd("2027-01-26")]).map(h => h.date), ["2026-01-26", "2026-03-03", "2027-01-26"]);
 assert.deepEqual(mergeHolidays([hd("2026-01-26"), hd("2026-03-03")], [hd("2026-03-04")]).map(h => h.date), ["2026-03-04"]);
 console.log("✓ Chhutti ki list: naya saal judta hai, usi saal ki purani badalti hai");
+assert.equal(QUIZ_BOOK.length, QUIZ.length); assert.equal(SEEKH_BOOK.length, SEEKH.length); assert([...QUIZ_BOOK, ...SEEKH_BOOK].every(n => BOOKS[n]));
+console.log("✓ Har quiz aur seekh ki book tay hai");
