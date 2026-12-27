@@ -198,6 +198,16 @@ async function toBrands(make, extra) {
   for (const [brand, l] of EACH) for (const ch of chans[brand] || []) report(ch, await msg(ch, make(l, brand), extra ? extra(l, brand) : {}));
 }
 
+// Subah ke post ke shabd: Hindi Roman mein, Punjabi Gurmukhi mein (index aur FII/DII ke naam English hi)
+const PA_VAAR = ["ਐਤਵਾਰ", "ਸੋਮਵਾਰ", "ਮੰਗਲਵਾਰ", "ਬੁੱਧਵਾਰ", "ਵੀਰਵਾਰ", "ਸ਼ੁੱਕਰਵਾਰ", "ਸ਼ਨੀਵਾਰ"];
+const PA_MON = ["ਜਨਵਰੀ", "ਫ਼ਰਵਰੀ", "ਮਾਰਚ", "ਅਪ੍ਰੈਲ", "ਮਈ", "ਜੂਨ", "ਜੁਲਾਈ", "ਅਗਸਤ", "ਸਤੰਬਰ", "ਅਕਤੂਬਰ", "ਨਵੰਬਰ", "ਦਸੰਬਰ"];
+const paDate = (ds, full) => { const t = `${Number(ds.slice(8))} ${PA_MON[Number(ds.slice(5, 7)) - 1]}`; return full ? `${PA_VAAR[weekday(ds)]}, ${t} ${ds.slice(0, 4)}` : t; };
+const MORNING_TEXT = {
+  hi: { us: d => `US market (${d} ka close)`, asia: "Asia market (abhi)", crude: "Brent crude", close: "Pichhla close", range: (h, l) => `NIFTY ka pichhla High ${h} | Low ${l}`,
+    fd: "FII/DII cash", crore: "crore", now: "Aaj expiry hai", later: "Agli expiry", plan: "Pehle plan, phir trade. SL ke bina entry nahi.", edu: EDU },
+  pa: { us: d => `ਅਮਰੀਕਾ ਦਾ ਬਾਜ਼ਾਰ (${d} ਦਾ ਕਲੋਜ਼)`, asia: "ਏਸ਼ੀਆ ਦੇ ਬਾਜ਼ਾਰ (ਹੁਣੇ)", crude: "ਬ੍ਰੈਂਟ ਕਰੂਡ (ਕੱਚਾ ਤੇਲ)", close: "ਪਿਛਲਾ ਕਲੋਜ਼", range: (h, l) => `NIFTY ਦਾ ਪਿਛਲਾ High ${h} | Low ${l}`,
+    fd: "FII/DII ਕੈਸ਼", crore: "ਕਰੋੜ", now: "ਅੱਜ ਐਕਸਪਾਇਰੀ ਹੈ", later: "ਅਗਲੀ ਐਕਸਪਾਇਰੀ", plan: "ਪਹਿਲਾਂ ਪਲਾਨ, ਫਿਰ ਟ੍ਰੇਡ। SL ਤੋਂ ਬਿਨਾਂ ਐਂਟਰੀ ਨਹੀਂ।", edu: "⚠️ਸਿਰਫ਼ ਸਿੱਖਿਆ ਲਈ। Educational purpose only." },
+};
 async function morning(H) {
   let d = addDays(todayIST(), -1);
   for (let i = 0; i < 10 && !isOpen(H, d); i++) d = addDays(d, -1);
@@ -205,23 +215,23 @@ async function morning(H) {
   if (!ix) { failed++; lines.push(`${d} ka data nahi mila, post nahi bheji`); return; }
   const miss = [!gift && "GIFT Nifty", !w.us && "US market", !w.asia.length && "Asia market", !w.crude && "Crude", !fd && "FII/DII"].filter(Boolean);
   if (miss.length) lines.push(`ℹ️ Taaza data nahi mila, isliye post mein nahi hai: ${miss.join(", ")}`);
-  const pc = x => `${x.pct < 0 ? "🔴" : "🟢"} ${sign(x.pct)}%`, cr = n => `${n < 0 ? "🔴 −" : "🟢 +"}₹${Math.round(Math.abs(n)).toLocaleString("en-IN")} crore`;
+  const pc = x => `${x.pct < 0 ? "🔴" : "🟢"} ${sign(x.pct)}%`, cr = n => `${n < 0 ? "🔴 −" : "🟢 +"}₹${Math.round(Math.abs(n)).toLocaleString("en-IN")}`;
   const next = Object.fromEntries(Object.entries(ex).map(([k, v]) => [k, v.find(x => x >= todayIST())]).filter(x => x[1]));
   const now = Object.keys(next).filter(k => next[k] === todayIST()), later = Object.keys(next).filter(k => next[k] !== todayIST());
-  await toBrands(l => { const hi = l === "hi"; return [
-    "🌅 GOOD MORNING TRADERS", `📅 ${fullDate(todayIST())}`, "",
+  await toBrands(l => { const T = MORNING_TEXT[l], dt = l === "pa" ? paDate : shortDate, list = a => a.map(([k, x]) => `${k}: ${pc(x)}`).join("\n"); return [
+    "🌅 GOOD MORNING TRADERS", `📅 ${l === "pa" ? paDate(todayIST(), true) : fullDate(todayIST())}`, "",
     gift && `🎁 GIFT NIFTY: ${move(gift)}`, "",
-    w.us && `🇺🇸 US market (${shortDate(w.us.day)} ${hi ? "ka" : "da"} close)\n${w.us.list.map(([k, x]) => `${k}: ${pc(x)}`).join("\n")}`, "",
-    w.asia.length ? `🌏 Asia market (${hi ? "abhi" : "hune"})\n${w.asia.map(([k, x]) => `${k}: ${pc(x)}`).join("\n")}` : null, "",
-    w.crude && `🛢 Brent crude: $${inr(w.crude.close)} ${pc(w.crude)}`, "",
-    `📊 ${hi ? "Pichhla close" : "Pichhla close"} (${fullDate(d).replace(/,? \d{4}$/, "")})`,
+    w.us && `🇺🇸 ${T.us(dt(w.us.day))}\n${list(w.us.list)}`, "",
+    w.asia.length ? `🌏 ${T.asia}\n${list(w.asia)}` : null, "",
+    w.crude && `🛢 ${T.crude}: $${inr(w.crude.close)} ${pc(w.crude)}`, "",
+    `📊 ${T.close} (${l === "pa" ? `${PA_VAAR[weekday(d)]}, ${paDate(d)}` : fullDate(d).replace(/,? \d{4}$/, "")})`,
     `NIFTY 50: ${move(ix.NIFTY)}`, `BANK NIFTY: ${move(ix.BANKNIFTY)}`, ix.SENSEX && `SENSEX: ${move(ix.SENSEX)}`, "",
-    ix.NIFTY.high && ix.NIFTY.low && `📏 NIFTY ${hi ? "ka pichhla" : "da pichhla"} High ${inr(ix.NIFTY.high)} | Low ${inr(ix.NIFTY.low)}`,
+    ix.NIFTY.high && ix.NIFTY.low && `📏 ${T.range(inr(ix.NIFTY.high), inr(ix.NIFTY.low))}`,
     ix.VIX && ix.VIX.close && `🌡 India VIX: ${inr(ix.VIX.close)}`, "",
-    fd && `💰 FII/DII cash (${shortDate(d)})\nFII: ${cr(fd.fii)}\nDII: ${cr(fd.dii)}`, "",
-    now.length ? `⏰ ${hi ? "Aaj expiry hai" : "Ajj expiry hai"}: ${now.join(", ")}` : null,
-    later.length ? `🗓 ${hi ? "Agli expiry" : "Agli expiry"}: ${later.map(k => `${k} ${shortDate(next[k])}`).join(" | ")}` : null, "",
-    hi ? "📌 Pehle plan, phir trade. SL ke bina entry nahi." : "📌 Pehlan plan, phir trade. SL ton bina entry nahi.", "", EDU,
+    fd && `💰 ${T.fd} (${dt(d)})\nFII: ${cr(fd.fii)} ${T.crore}\nDII: ${cr(fd.dii)} ${T.crore}`, "",
+    now.length ? `⏰ ${T.now}: ${now.join(", ")}` : null,
+    later.length ? `🗓 ${T.later}: ${later.map(k => `${k} ${dt(next[k])}`).join(" | ")}` : null, "",
+    `📌 ${T.plan}`, "", T.edu,
   ].filter(x => x !== null && x !== undefined && x !== false).join("\n").replace(/\n{3,}/g, "\n\n"); });
 }
 
