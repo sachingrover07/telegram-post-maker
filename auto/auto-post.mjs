@@ -173,7 +173,7 @@ async function holidayNotice(H) {
   for (const brand of ["guruji", "sp"]) {
     const t = (cfg.holidayNotice || {})[brand], chats = chans[brand] || [];
     if (!t || !chats.length) continue;
-    const text = t.replace(/\{day\}/g, day).replace(/\{date\}/g, shortDate(next)).replace(/\{name\}/g, name);
+    const text = t.replace(/\{day\}/g, brand === "sp" ? (day === "Kal" ? "ਕੱਲ੍ਹ" : PA_VAAR[weekday(next)]) : day).replace(/\{date\}/g, brand === "sp" ? paDate(next) : shortDate(next)).replace(/\{name\}/g, name);
     for (const ch of chats) report(ch, await msg(ch, text));
   }
   lines.unshift(`${day} (${shortDate(next)}): ${name}`);
