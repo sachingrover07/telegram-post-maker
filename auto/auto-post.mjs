@@ -113,6 +113,9 @@ async function sendPoll(p) {
   }
 }
 
+// Website ke button: seedha books, free chapter aur journal ke page par
+const siteButtons = (web, brand) => !web ? [] : [[{ text: brand === "sp" ? "📚 ਸਾਰੀਆਂ 8 books ਦੇਖੋ" : "📚 Sabhi 8 books dekho", url: new URL("combo.html", web).href }],
+  [{ text: brand === "sp" ? "📖 Free chapter ਪੜ੍ਹੋ" : "📖 Free chapter padho", url: new URL("books.html", web).href }, { text: "📒 Trading Journal", url: new URL("journal.html", web).href }]];
 async function sendPromo() {
   // Har din alag wording: saal ke din ke hisaab se baari baari
   const d = new Date(todayIST() + "T00:00:00Z"), day = Math.floor((d - new Date(Date.UTC(d.getUTCFullYear(), 0, 1))) / 864e5);
@@ -123,13 +126,14 @@ async function sendPromo() {
     // Naam wale link sirf button mein, text mein nahi
     for (const k of ["insta", "yt", "web"]) if (BRAND_RX.test(P[k] || ""))
       raw = raw.replace(new RegExp(`:[ \\t]*\\n[^\\n]*\\{${k}\\}[^\\n]*`, "g"), " 👇").split("\n").filter(l => !l.includes(`{${k}}`)).join("\n");
-    const t = raw.split("\n")
+    const sale = Date.now() < (cfg.promoSaleEnd || 0);
+    const t = raw.split("\n").filter(l => !l.startsWith(sale ? "{nosale}" : "{sale}")).map(l => l.replace(/^\{(no)?sale\}/, ""))
       .filter(l => !(/\{insta\}/.test(l) && !P.insta) && !(/\{yt\}/.test(l) && !P.yt) && !(/\{web\}/.test(l) && !P.web))
       .join("\n").replace(/\{insta\}/g, P.insta || "").replace(/\{yt\}/g, P.yt || "").replace(/\{web\}/g, P.web || "").replace(/\n{3,}/g, "\n\n").trim();
     const row = [];
     if (P.insta) row.push({ text: "📸 Instagram Follow", url: P.insta });
     if (P.yt) row.push({ text: "▶️ YouTube Subscribe", url: P.yt });
-    const rows = [row, P.web ? [{ text: "🌐 Website: Free tools", url: P.web }] : []].filter(r => r.length);
+    const rows = [row, ...siteButtons(P.web, brand)].filter(r => r.length);
     for (const ch of chats) report(ch, await msg(ch, t, rows.length ? { reply_markup: { inline_keyboard: rows } } : {}));
   }
 }
