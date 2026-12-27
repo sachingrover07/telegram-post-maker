@@ -247,14 +247,14 @@ async function recap() {
   const up = mv.filter(x => x.pct > 0).slice(0, 3), dn = mv.filter(x => x.pct < 0).slice(-3).reverse(), row = x => `${x.sym} ${sign(x.pct)}%`;
   const adv = mv.filter(x => x.pct > 0).length, dec = mv.filter(x => x.pct < 0).length;
   await toBrands(l => { const hi = l === "hi"; return [
-    "📊 MARKET RECAP", `📅 ${fullDate(day)}`, "",
+    "📊 MARKET RECAP", `📅 ${hi ? fullDate(day) : paDate(day, true)}`, "",
     `NIFTY 50: ${move(ix.NIFTY)}`, `BANK NIFTY: ${move(ix.BANKNIFTY)}`, ix.SENSEX && `SENSEX: ${move(ix.SENSEX)}`,
     ix.VIX && ix.VIX.close && `🌡 India VIX: ${inr(ix.VIX.close)}`, "",
-    `⚖️ NIFTY 50 ${hi ? "mein" : "vich"}: ${adv} ${hi ? "upar" : "upar"}, ${dec} ${hi ? "neeche" : "thalle"}`, "",
+    `⚖️ NIFTY 50 ${hi ? "mein" : "ਵਿੱਚ"}: ${adv} ${hi ? "upar" : "ਉੱਪਰ"}, ${dec} ${hi ? "neeche" : "ਥੱਲੇ"}`, "",
     up.length ? `🟢 Top gainers (NIFTY 50)\n${up.map(row).join("\n")}\n` : null,
     dn.length ? `🔴 Top losers (NIFTY 50)\n${dn.map(row).join("\n")}\n` : null,
-    sec.length > 1 ? `🏭 Sector: ${sec[0][0]} ${sign(sec[0][1].pct)}% ${hi ? "sabse aage" : "sab ton agge"}, ${sec.at(-1)[0]} ${sign(sec.at(-1)[1].pct)}% ${hi ? "sabse peeche" : "sab ton pichhe"}\n` : null,
-    EDU, "Not a buy/sell recommendation",
+    sec.length > 1 ? `🏭 Sector: ${sec[0][0]} ${sign(sec[0][1].pct)}% ${hi ? "sabse aage" : "ਸਭ ਤੋਂ ਅੱਗੇ"}, ${sec.at(-1)[0]} ${sign(sec.at(-1)[1].pct)}% ${hi ? "sabse peeche" : "ਸਭ ਤੋਂ ਪਿੱਛੇ"}\n` : null,
+    MORNING_TEXT[l].edu, "Not a buy/sell recommendation",
   ].filter(x => x !== null && x !== undefined && x !== false).join("\n").replace(/\n{3,}/g, "\n\n"); });
   if (failed < allChats.length) saveState({ day });
   return true;
@@ -263,12 +263,12 @@ async function recap() {
 async function quiz() {
   const [qh, qp, opts, ok, eh, ep] = QUIZ[workdayNo() % QUIZ.length];
   for (const [brand, l] of EACH) for (const ch of chans[brand] || [])
-    report(ch, await tg("sendPoll", { chat_id: ch, question: `🧠 ${l === "hi" ? "Aaj ka quiz" : "Ajj da quiz"}: ${l === "hi" ? qh : qp}`, options: (Array.isArray(opts) ? opts : opts[l]).map(text => ({ text })),
+    report(ch, await tg("sendPoll", { chat_id: ch, question: `🧠 ${l === "hi" ? "Aaj ka quiz" : "ਅੱਜ ਦਾ quiz"}: ${l === "hi" ? qh : qp}`, options: (Array.isArray(opts) ? opts : opts[l]).map(text => ({ text })),
       type: "quiz", is_anonymous: true, correct_option_id: ok, correct_option_ids: [ok], explanation: l === "hi" ? eh : ep }));
 }
 async function seekh() {
-  const [word, h, p] = SEEKH[workdayNo() % SEEKH.length];
-  await toBrands(l => `📖 ${l === "hi" ? "AAJ KI SEEKH" : "AJJ DI SEEKH"}: ${word}\n\n${l === "hi" ? h : p}\n\n${l === "hi" ? "🔖 Save kar lo, kaam aayega." : "🔖 Save kar lao, kamm aavega."}\n\n${EDU}`);
+  const [word, h, p, wp] = SEEKH[workdayNo() % SEEKH.length];
+  await toBrands(l => `📖 ${l === "hi" ? "AAJ KI SEEKH" : "ਅੱਜ ਦੀ ਸਿੱਖਿਆ"}: ${l === "hi" ? word : wp || word}\n\n${l === "hi" ? h : p}\n\n${l === "hi" ? "🔖 Save kar lo, kaam aayega." : "🔖 Save ਕਰ ਲਓ, ਕੰਮ ਆਵੇਗਾ।"}\n\n${MORNING_TEXT[l].edu}`);
 }
 
 // Pehli baar chale toh purane video sirf yaad rakhta hai, bhejta nahi
