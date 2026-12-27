@@ -209,7 +209,7 @@ async function morning(H) {
   const next = Object.fromEntries(Object.entries(ex).map(([k, v]) => [k, v.find(x => x >= todayIST())]).filter(x => x[1]));
   const now = Object.keys(next).filter(k => next[k] === todayIST()), later = Object.keys(next).filter(k => next[k] !== todayIST());
   await toBrands(l => { const hi = l === "hi"; return [
-    hi ? "🌅 GOOD MORNING TRADERS" : "🌅 SAT SRI AKAL TRADERS", `📅 ${fullDate(todayIST())}`, "",
+    "🌅 GOOD MORNING TRADERS", `📅 ${fullDate(todayIST())}`, "",
     gift && `🎁 GIFT NIFTY: ${move(gift)}`, "",
     w.us && `🇺🇸 US market (${shortDate(w.us.day)} ${hi ? "ka" : "da"} close)\n${w.us.list.map(([k, x]) => `${k}: ${pc(x)}`).join("\n")}`, "",
     w.asia.length ? `🌏 Asia market (${hi ? "abhi" : "hune"})\n${w.asia.map(([k, x]) => `${k}: ${pc(x)}`).join("\n")}` : null, "",
