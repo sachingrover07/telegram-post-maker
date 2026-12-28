@@ -163,7 +163,7 @@ function parseOption(t) {
   if (strike < IDX[index].range[0] || strike >= IDX[index].range[1]) return { err: `${index} ka strike ${strike} sahi nahi lagta.` };
   const delta = dm ? readDelta(dm[1]) : am ? guessDelta(opt, strike, am[1], entry) : 0.5;
   if (!delta) return { err: dm ? "Delta 0.05 se 1 ke beech likho, jaise: Nifty 25800 CE 120 delta 0.35" : `ATM ${am[1]} aur entry ${entry} mel nahi khate, ATM check karo.` };
-  return { call: { kind: "option", index, opt, strike: String(strike), entry, delta } };
+  return { call: { kind: "option", index, opt, strike: String(strike), entry, delta, cut: 1 } };
 }
 // "RELIANCE buy 2450 sl 2420 t 2480 2510 swing" ya "TCS 4200 CE buy 45 sl 35 t 55"
 function parseStock(t) {

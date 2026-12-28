@@ -553,8 +553,8 @@
   </details>
 
   <div class="rules" id="optRules">
-    Rules: SL aur target <b>delta</b> se bante hain. ATM (delta 0.50): T1/T2/T3 = Entry +30 / +60 / +90; SL: NIFTY, FINNIFTY, MIDCP = Entry −30; SENSEX, BANKNIFTY = Entry −50.<br>
-    Delta 0.25 = inka aadha, delta 0.75 = dedh guna. Delta khaali chhodo toh app strike, ATM aur Entry se khud nikalta hai (aaj ka ATM daalna zaroori).<br>
+    Rules: SL aur target <b>delta</b> se bante hain. ATM (delta 0.50): T1/T2/T3 = Entry +25 / +53 / +80 (delta wale level se 5, 7, 10 point pehle); SL: NIFTY, FINNIFTY, MIDCP = Entry −30; SENSEX, BANKNIFTY = Entry −50.<br>
+    Delta kam toh SL aur target chhote, zyada toh bade. Delta khaali chhodo toh app strike, ATM aur Entry se khud nikalta hai (aaj ka ATM daalna zaroori).<br>
     Strike gap: NIFTY 50, SENSEX 100, BANKNIFTY 100, FINNIFTY 50, MIDCP 25. Strike se index apne aap chun leta hai.
   </div>
   </div>
@@ -703,7 +703,9 @@
     const risk = (IDX[c.index] || IDX.NIFTY).risk, e = c.entry;
     if (!c.delta) return { sl: e - risk, targets: [e + 30, e + 60, e + 90] };
     const p = n => Math.max(1, Math.round(n * c.delta / 0.5)), r = p(risk), r2 = v => Math.round(v * 100) / 100;
-    return { sl: r2(r < e ? e - r : e / 2), targets: [30, 60, 90].map(n => r2(e + p(n))) };   // saste option mein SL zero se neeche na jaye
+    // cut: target delta wale level se 5 / 7 / 10 point pehle (log exact level hi laga dete hain). Chhote delta par ek tihai se zyada nahi.
+    const t = (n, i) => p(n) - (c.cut ? Math.min([5, 7, 10][i], Math.floor(p(n) / 3)) : 0);
+    return { sl: r2(r < e ? e - r : e / 2), targets: [30, 60, 90].map((n, i) => r2(e + t(n, i))) };   // saste option mein SL zero se neeche na jaye
   }
   // "0.35", ".35" ya "35" → 0.35; galat ho toh null
   function readDelta(v) {
@@ -842,11 +844,11 @@
       const call = { kind: "option", index: state.index, opt: state.opt, strike, entry };
       // Update (T1, SL...) hamesha bheji hui call ke level par
       const old = !["new", "reentry"].includes(state.type) && findRecord(call);
-      if (old) { if (old.call.delta) call.delta = old.call.delta; return { call, sent: true }; }
+      if (old) { for (const k of ["delta", "cut"]) if (old.call[k]) call[k] = old.call[k]; return { call, sent: true }; }
       const own = $("delta").value.trim();
       if (own && !readDelta(own)) return { err: "Delta 0.05 se 1 ke beech likho, jaise 0.35." };
       const g = own ? null : autoDelta(call);
-      call.delta = own ? readDelta(own) : g.d;
+      call.delta = own ? readDelta(own) : g.d; call.cut = 1;
       return { call, how: own ? "aapka" : g.how, warn: !!(g && g.warn) };
     }
     const num = id => { const v = $(id).value.trim(); return v === "" ? null : parseFloat(v); };
