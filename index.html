@@ -1436,7 +1436,7 @@
         const n = i + 1, done = n <= r.hit;
         btn(`T${n} ₹${px(r.call, v)} ${done ? "✓" : "✅"}`, "t" + (done ? " done" : ""), closed || done, () => sendUpdate(r.id, "t" + n));
       });
-      if (d.hasSL !== false && d.hasE !== false) btn("SL ❌", "s", closed, () => sendUpdate(r.id, "sl"));
+      if (d.hasSL !== false && d.hasE !== false) btn(`SL ₹${d.sl === 0 ? 0 : px(r.call, d.sl)} ${r.sl ? "✓" : "❌"}`, "s", closed, () => sendUpdate(r.id, "sl"));
       if (d.hasE !== false) btn(r.moved ? "SL on cost ✓" : "SL on cost 🔄", "", closed || !!r.moved, () => sendUpdate(r.id, "movesl"));
       if (d.hasE !== false) btn("Cost ⚪", "", closed, () => sendUpdate(r.id, "slcost"));
       if (!r.hit) btn(r.wait ? "Ab lo 🟢" : "Wait ✋", "", closed, () => sendUpdate(r.id, r.wait ? "go" : "wait"));
@@ -1477,8 +1477,9 @@
     const r = loadLog().find(x => x.id === id); if (!r) return;
     const text = buildFromCall(r.call, type, nowIST());
     if (typeof text !== "string") return showHint("logHint", text.err, "err");
-    // T1/T2/T3: PIN khula ho toh bina pooche seedha bhejo. Baaki updates pehle dikhte hain.
-    const direct = /^t\d$/.test(type) && unlocked && unlocked.until > Date.now() ? unlocked.token : null;
+    // T1/T2/T3 aur SL: PIN khula ho toh bina pooche seedha bhejo. Baaki updates pehle dikhte hain.
+    // SL cost par aa chuka ho (T1 ke baad) toh SL se pehle poocho: tab aksar "Cost" dabana hota hai.
+    const direct = (/^t\d$/.test(type) || (type === "sl" && !r.moved)) && unlocked && unlocked.until > Date.now() ? unlocked.token : null;
     const token = direct || await getToken(`↪️ Reply: ${derive(r.call).label}\n➡️ ${getChats().join(", ")}\n\n${text}`);
     if (!token) return;
     sending = true; showHint("logHint", "Bhej raha hoon...");
