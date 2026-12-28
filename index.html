@@ -249,6 +249,7 @@
           <button data-v="BTST">BTST</button>
           <button data-v="SWING">Swing</button>
           <button data-v="POSITIONAL">Positional</button>
+          <button data-v="EXPIRY">Expiry</button>
         </div>
       </div>
     </div>
@@ -603,7 +604,8 @@
   // Kisi bhi post mein brand ka naam nahi jaana chahiye (button ka link alag baat hai, sirf dikhne wala text)
   const BRAND_RX = /stock\s*market\s*guru|guru\s*ji|sp\s*trader|गुरु\s*जी|ਐਸ\s*ਪੀ\s*ਟ੍ਰੇਡਰ/i;
   const NAME_ERR = "post mein Guru Ji / SP Trader ka naam hai, isliye nahi bheji. Naam hata kar dobara bhejo";
-  const fmt = n => Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, "");
+  const fmt = n => Number.isInteger(n) ? String(n) : n.toFixed(2);   // 120.5 → 120.50
+  const px = (c, v) => c.dp ? Number(v).toFixed(2) : fmt(v);   // dp: price mein point likha tha (jaise 120.00), toh saare price 2 ank tak
   // </bot>
   function showHint(id, msg, cls) { const h = $(id); h.className = "hint" + (cls ? " " + cls : ""); h.textContent = msg; }
   function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 1400); }
@@ -728,24 +730,24 @@
   }
   function derive(c) {
     if (c.kind === "option") {
-      const ix = IDX[c.index] || IDX.NIFTY, E = fmt(c.entry), { sl, targets } = optLevels(c);
+      const ix = IDX[c.index] || IDX.NIFTY, E = px(c, c.entry), { sl, targets } = optLevels(c);
       const title = `${ix.icon}${c.index} ${c.strike} ${c.opt}`;
       return {
         label: `${c.index} ${c.strike} ${c.opt}`, newHead: `${title} | STUDY`, E,
         targets, sl,
         entryLine: `🔹 Entry: ₹${E}`,
-        slNew: `🛑 Risk: ₹${fmt(sl)} wait for level`, slHit: `🛑 Risk ₹${fmt(sl)} hit`
+        slNew: `🛑 Risk: ₹${px(c, sl)} wait for level`, slHit: `🛑 Risk ₹${px(c, sl)} hit`
       };
     }
     const isOpt = c.seg !== "EQ", up = isOpt || c.side === "BUY";
     const hasE = c.entry !== null && c.entry !== undefined, hasSL = c.sl !== null && c.sl !== undefined;
-    const E = hasE ? fmt(c.entry) : null;
+    const E = hasE ? px(c, c.entry) : null;
     const label = isOpt ? `${c.name} ${c.strike} ${c.seg}` : c.name;
     return {
       label, newHead: `💹 ${label} | ${c.term} | STUDY`, E, targets: c.targets, sl: c.sl, hasE, hasSL, up,
       entryLine: !hasE ? `🔹 Wherever price will be trading, will ${up ? "buy" : "sell"} at that price`
                : isOpt ? `🔹 Entry: ₹${E}` : (up ? `🔹 Buy above: ₹${E}` : `🔹 Sell below: ₹${E}`),
-      slNew: hasSL ? `🛑 SL: ₹${fmt(c.sl)}` : null, slHit: hasSL ? `🛑 SL ₹${fmt(c.sl)} hit` : null,
+      slNew: hasSL ? `🛑 SL: ₹${px(c, c.sl)}` : null, slHit: hasSL ? `🛑 SL ₹${px(c, c.sl)} hit` : null,
       whenLine: c.when ? `🕒 After ${c.when}, not right now` : null
     };
   }
@@ -771,6 +773,7 @@
     return l[(seed + n) % l.length];
   }
 
+  const expText = day => day ? new Date(day + "T12:00:00Z").toLocaleDateString("en-IN", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" }) : "monthly";
   function buildFromCall(c, type, time) {
     const W = getW(), d = derive(c);
     const pts = v => fmt(Math.round(Math.abs(v - c.entry) * 100) / 100);
@@ -794,16 +797,16 @@
       const act = d.up ? "BUY" : "SELL";
       return finish([`📈 ${d.label} – ${act} (Positional)`, "", d.whenLine,
         `✅ ${d.up ? "Buy" : "Sell"} CMP: ${d.E}`,
-        `🎯 ${d.up ? "Resistance" : "Support"}: ${d.targets.map(fmt).join(" / ")}`,   // Sell mein target neeche = Support
-        `🛡️ ${d.up ? "Support" : "Resistance"}: ${fmt(c.sl)}`,
+        `🎯 ${d.up ? "Resistance" : "Support"}: ${d.targets.map(v => px(c, v)).join(" / ")}`,   // Sell mein target neeche = Support
+        `🛡️ ${d.up ? "Support" : "Resistance"}: ${px(c, c.sl)}`,
         `⏳ Holding: ${c.hold || "2–4 Days"}`, "",
         wl(W, "posDisc"), "", wl(W, "posInfo")], W);
     }
     switch (type) {
       case "new":
         return finish([d.newHead, `⏰ ${time}`, d.whenLine ? "" : null, d.whenLine, "", d.entryLine, "",
-          ...d.targets.map((v, i) => `🎯T${i + 1} ₹${fmt(v)}`), "",
-          d.slNew, `🔄 T1 ke baad SL cost (₹${d.E}) par`, c.term === "SWING" ? `⏳ Holding: ${c.hold || "1–3 Weeks"}` : null, "",
+          ...d.targets.map((v, i) => `🎯T${i + 1} ₹${px(c, v)}`), "",
+          d.slNew, `🔄 T1 ke baad SL cost (₹${d.E}) par`, c.term === "SWING" ? `⏳ Holding: ${c.hold || "1–3 Weeks"}` : c.term === "EXPIRY" ? `📅 Expiry: ${expText(c.exp)}` : null, "",
           wl(W, "chase"), wl(W, "edu"), wl(W, "notrec")], W);
       case "t1": case "t2": case "t3": {
         const n = Number(type[1]), tgt = d.targets[n - 1];
@@ -812,7 +815,7 @@
         const head = n === d.targets.length && many ? "ALL TARGETS DONE" : `T${n} DONE`;
         const cheer = pickLine(W, many && n === d.targets.length ? "tallmsg" : `t${n}msg`, c);
         return finish([`✅ ${d.label} | ${head}`, "", cheer, "", d.entryLine,
-          `🎯 T${n} ₹${fmt(tgt)} achieved (+${pts(tgt)} pts)`, `⏰ ${time}`,
+          `🎯 T${n} ₹${px(c, tgt)} achieved (+${pts(tgt)} pts)`, `⏰ ${time}`,
           ...(n === 1 && many ? ["", `🔄 SL ab cost (₹${d.E}) par`] : []), "", pickLine(W, "share", c, n), "", wl(W, "edu")], W);
       }
       case "sl":
@@ -843,9 +846,10 @@
       const strike = $("strike").value.trim(), entry = parseFloat($("entry").value);
       if (!strike || isNaN(entry)) return { err: "" };
       const call = { kind: "option", index: state.index, opt: state.opt, strike, entry };
+      if ($("entry").value.includes(".")) call.dp = 1;
       // Update (T1, SL...) hamesha bheji hui call ke level par
       const old = !["new", "reentry"].includes(state.type) && findRecord(call);
-      if (old) { for (const k of ["delta", "cut"]) if (old.call[k]) call[k] = old.call[k]; return { call, sent: true }; }
+      if (old) { for (const k of ["delta", "cut", "dp"]) if (old.call[k]) call[k] = old.call[k]; return { call, sent: true }; }
       const own = $("delta").value.trim();
       if (own && !readDelta(own)) return { err: "Delta 0.05 se 1 ke beech likho, jaise 0.35." };
       const g = own ? null : autoDelta(call);
@@ -870,6 +874,8 @@
       return { err: up ? "Check karo: SL < Entry < T1 < T2 < T3 hona chahiye." : "Sell mein: SL > Entry > T1 > T2 > T3 hona chahiye." };
     const call = { kind: "stock", name, seg, side: isOpt ? "BUY" : state.sSide, term: state.sTerm, strike, entry, sl, targets, when, focus };
     if (state.sTerm === "POSITIONAL") call.hold = $("sHold").value.trim() || "2–4 Days";
+    if (["sEntry", "sSL", "sT1", "sT2", "sT3"].some(id => $(id).value.includes("."))) call.dp = 1;
+    if (state.sTerm === "EXPIRY") call.exp = $("sExp").value || stockExpiry(todayIST());
     if (state.sTerm === "SWING") { call.hold = $("sHold").value.trim() || "1–3 Weeks"; call.exp = $("sExp").value || stockExpiry(todayIST()); }
     return { call };
   }
@@ -944,8 +950,9 @@
     $("sHoldBox").hidden = !["POSITIONAL", "SWING"].includes(state.sTerm);
     $("sHoldLbl").textContent = state.sTerm === "SWING" ? "⏳ Holding (Swing)" : "⏳ Holding (Positional)";
     $("sHold").placeholder = state.sTerm === "SWING" ? "1–3 Weeks" : "2–4 Days";
-    $("sExpBox").hidden = state.sTerm !== "SWING";
-    if (state.sTerm === "SWING" && (!$("sExp").value || $("sExp").value < todayIST())) $("sExp").value = stockExpiry(todayIST());
+    const hasExp = ["SWING", "EXPIRY"].includes(state.sTerm);
+    $("sExpBox").hidden = !hasExp;
+    if (hasExp && (!$("sExp").value || $("sExp").value < todayIST())) $("sExp").value = stockExpiry(todayIST());
     $("sEntry").placeholder = isOpt ? "45" : "2450";
     $("sSL").placeholder = isOpt ? "35" : (state.sSide === "SELL" ? "2480" : "2420");
     $("sT1").placeholder = isOpt ? "55" : (state.sSide === "SELL" ? "2420" : "2480");
@@ -1000,7 +1007,7 @@
     const strike = nums.find(n => n >= 5000);
     const entry = nums.find(n => n < 5000);
     if (strike) { $("strike").value = strike; idx = idx || indexFromStrike(strike); }
-    if (entry !== undefined) $("entry").value = entry;
+    if (entry !== undefined) $("entry").value = (t.match(/\d+(\.\d+)?/g) || []).find(x => Number(x) < 5000);   // likha hua hi, taaki 120.50 ka 0 na gire
     if (idx) setSeg("index", idx);
     if (opt) setSeg("opt", opt);
     const missing = [];
@@ -1263,13 +1270,13 @@
     say(hit ? `Target ${hit} done, +${pts(d.targets[hit - 1])} pts` : c.kind === "stock" ? `${c.term}, ${c.seg === "EQ" ? (d.up ? "Buy" : "Sell") : c.seg === "CE" ? "Call" : "Put"}` : `Intraday, ${c.opt === "CE" ? "Call" : "Put"}`, 100, 318, 700, 40, W, "left", 860);
     // Beech: entry aur stop loss
     say("Entry", 100, 466, 700, 40, MUTE); say("₹" + fmt(c.entry), 100, 566, 800, 132, INK, "left", 470);
-    say("Stop loss", 610, 466, 700, 40, MUTE); say("₹" + fmt(d.sl), 610, 566, 800, 96, "#c22b23", "left", 370);
+    say("Stop loss", 610, 466, 700, 40, MUTE); say("₹" + px(c, d.sl), 610, 566, 800, 96, "#c22b23", "left", 370);
     dash(676, "#cfc8b8", 4, [14, 12]);
     // Neeche: targets, jo pura hua woh hara
     const w = (880 - 24 * (all - 1)) / all;
     d.targets.forEach((v, i) => {
       const a = 100 + i * (w + 24), m = a + w / 2, ok = i < hit;
-      box(a, 716, w, 206, 22, ok ? G : null, G); say("Target " + (i + 1), m, 766, 700, 36, ok ? W : G, "center", w - 24); say("₹" + fmt(v), m, ok ? 830 : 852, 800, 70, ok ? W : INK, "center", w - 32);
+      box(a, 716, w, 206, 22, ok ? G : null, G); say("Target " + (i + 1), m, 766, 700, 36, ok ? W : G, "center", w - 24); say("₹" + px(c, v), m, ok ? 830 : 852, 800, 70, ok ? W : INK, "center", w - 32);
       if (ok) { x.beginPath(); x.arc(m, 892, 19, 0, 7); x.fillStyle = W; x.fill(); x.strokeStyle = G; x.lineWidth = 5; x.beginPath(); x.moveTo(m - 9, 892); x.lineTo(m - 2, 899); x.lineTo(m + 9, 885); x.stroke(); }
     });
     say("Educational purpose only. Not SEBI registered.", 100, 980, 600, 28, MUTE);
@@ -1309,7 +1316,7 @@
     if (!quiet) queueSync();
     const weekAgo = Date.now() - 8 * 864e5;   // hafte ke summary ke liye 8 din rakho
     syncArchive(log);
-    localStorage.setItem(KEY_LOG, JSON.stringify(log.filter(r => r.at > weekAgo).slice(0, 100)));
+    localStorage.setItem(KEY_LOG, JSON.stringify(log.filter(r => r.at > weekAgo || (isSwing(r) && closeDay(r) >= todayIST())).slice(0, 100)));
   }
   // Saari calls ka hamesha wala record (Excel ke liye). Post ka text/message id nahi, sirf call aur result.
   const KEY_ARCH = "tg_archive";
@@ -1372,8 +1379,8 @@
     const y = +day.slice(0, 4), m = +day.slice(5, 7) - 1, e = lastTue(y, m);
     return day <= e ? e : lastTue(m === 11 ? y + 1 : y, (m + 1) % 12);
   }
-  const isSwing = r => r.call.kind === "stock" && r.call.term === "SWING";
-  // Swing call expiry wale din band hoti hai, baaki sab usi din
+  const isSwing = r => r.call.kind === "stock" && ["SWING", "EXPIRY"].includes(r.call.term);
+  // Swing aur Expiry call expiry wale din band hoti hai, baaki sab usi din
   const closeDay = r => isSwing(r) ? (r.call.exp || stockExpiry(r.day)) : r.day;
   const dayOver = r => { const c = closeDay(r), t = todayIST(); return c < t || (c === t && istMin() >= 15 * 60 + 30); };
   function statusOf(r) {
@@ -1406,14 +1413,14 @@
     // Sirf aaj ki calls. Pichhle din ki saari calls din khatam hone par band ho jaati hain (📥 Excel mein milti hain).
     const today = todayIST(), log = loadLog().filter(r => r.day === today || (isSwing(r) && closeDay(r) >= today)).slice(0, 40);
     if (!log.length) { box.innerHTML = '<div class="rules">Aaj abhi koi call nahi bheji. New call bhejte hi yahan aa jayegi. Pichhli saari calls 📥 Excel mein hain.</div>'; return; }
-    if (istMin() >= 15 * 60 + 30) box.innerHTML = '<div class="rules" style="margin-bottom:6px">🔔 Market band (3:30 PM). Khuli calls "Day end close" ho gayi (Swing expiry tak khuli rehti hai). T1/SL dabana reh gaya ho toh abhi bhi daba sakte ho, report mein aa jayega.</div>';
+    if (istMin() >= 15 * 60 + 30) box.innerHTML = '<div class="rules" style="margin-bottom:6px">🔔 Market band (3:30 PM). Khuli calls "Day end close" ho gayi (Swing aur Expiry wali expiry tak khuli rehti hain). T1/SL dabana reh gaya ho toh abhi bhi daba sakte ho, report mein aa jayega.</div>';
     for (const r of log) {
       // din khatam hone ke baad bhi aaj ki call par T/SL daba sakte ho (bhoola hua update)
       const d = derive(r.call), st = statusOf(r), closed = r.sl || r.cost || r.cancel || r.exit || (!st.open && !st.dayEnd) || (r.hit && r.hit === d.targets.length);
       const it = document.createElement("div"); it.className = "item";
       const top = document.createElement("div"); top.className = "top";
       const name = document.createElement("span");
-      name.textContent = d.label + (r.call.kind === "stock" ? ` · ${{ POSITIONAL: "Positional", BTST: "BTST", SWING: "Swing" }[r.call.term] || "Intraday"}` : "")
+      name.textContent = d.label + (r.call.kind === "stock" ? ` · ${{ POSITIONAL: "Positional", BTST: "BTST", SWING: "Swing", EXPIRY: "Expiry" }[r.call.term] || "Intraday"}` : "")
         + (isSwing(r) ? ` · Exp ${new Date(closeDay(r) + "T12:00:00Z").toLocaleDateString("en-IN", { timeZone: "UTC", day: "numeric", month: "short" })}` : "");
       const s = document.createElement("span"); s.textContent = `${st.icon} ${st.text}`;
       top.append(name, s);
@@ -1425,7 +1432,7 @@
       const btn = (txt, cls, dis, fn) => { const b = document.createElement("button"); b.textContent = txt; b.className = cls; b.disabled = dis; b.onclick = fn; mini.append(b); };
       d.targets.forEach((v, i) => {
         const n = i + 1, done = n <= r.hit;
-        btn(`T${n} ₹${fmt(v)} ${done ? "✓" : "✅"}`, "t" + (done ? " done" : ""), closed || done, () => sendUpdate(r.id, "t" + n));
+        btn(`T${n} ₹${px(r.call, v)} ${done ? "✓" : "✅"}`, "t" + (done ? " done" : ""), closed || done, () => sendUpdate(r.id, "t" + n));
       });
       if (d.hasSL !== false && d.hasE !== false) btn("SL ❌", "s", closed, () => sendUpdate(r.id, "sl"));
       if (d.hasE !== false) btn(r.moved ? "SL on cost ✓" : "SL on cost 🔄", "", closed || !!r.moved, () => sendUpdate(r.id, "movesl"));
@@ -1436,7 +1443,8 @@
       btn("Entry again 🔁", "", false, () => startReentry(r.id));
       btn(r.noentry ? "No entry again ✓" : "No entry again ⛔", "", !!r.noentry, () => sendUpdate(r.id, "noentry"));
       btn("✏️", "", false, () => editRecord(r.id));
-      btn("🗑", "", false, () => deleteRecord(r.id));
+      btn("🗑 Telegram + app se", "", false, () => deleteRecord(r.id));
+      btn("🧹 Sirf app se hatao", "s", false, () => forgetRecord(r.id));
       it.append(top, meta, mini); box.append(it);
     }
   }
@@ -1509,6 +1517,14 @@
     };
   }
 
+  // Post Telegram mein haath se hata di ho: call sirf app (list, summary, Excel) se hatao. Channel ko nahi chhedta, token bhi nahi chahiye.
+  const dropRecord = id => { markDeleted([id]); saveLog(loadLog().filter(x => x.id !== id)); syncArchive([], id); };
+  function forgetRecord(id) {
+    const r = loadLog().find(x => x.id === id); if (!r) return;
+    const l = derive(r.call).label;
+    if (!confirm(`${l} ko app se hatana hai?\n\nList, summary aur Excel se hat jayegi. Telegram ki post ko kuch nahi hoga.`)) return;
+    dropRecord(id); showHint("logHint", `✓ ${l} app se hat gayi`, "ok"); renderLog();
+  }
   async function deleteRecord(id) {
     const r = loadLog().find(x => x.id === id); if (!r) return;
     if (!ready("logHint")) return;
@@ -1527,8 +1543,8 @@
       }
       ok ? res.done.push(ch) : res.failed.push(`${ch}: ${why}`);
     }
-    if (!res.failed.length) { markDeleted([id]); saveLog(loadLog().filter(x => x.id !== id)); syncArchive([], id); }
-    showHint("logHint", resultText(res, "se delete ho gayi"), res.failed.length ? "err" : "ok");
+    if (!res.failed.length) dropRecord(id);
+    showHint("logHint", resultText(res, "se delete ho gayi") + (res.failed.length ? "\nTelegram se khud hata di ho toh 🧹 Sirf app se hatao dabao." : ""), res.failed.length ? "err" : "ok");
     renderLog();
   }
 
@@ -1588,7 +1604,7 @@
       const date = new Date(r.day + "T12:00:00Z").toLocaleDateString("en-IN", { timeZone: "UTC", day: "2-digit", month: "short", year: "numeric" });
       const time = new Date(r.at).toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" });
       rows.push([date, time, c.kind === "option" ? "Index option" : c.seg === "EQ" ? "Stock" : "Stock option", d.label,
-        c.kind === "option" ? "Intraday" : ({ POSITIONAL: "Positional", BTST: "BTST", SWING: "Swing" }[c.term] || "Intraday"),
+        c.kind === "option" ? "Intraday" : ({ POSITIONAL: "Positional", BTST: "BTST", SWING: "Swing", EXPIRY: "Expiry" }[c.term] || "Intraday"),
         c.kind === "option" || c.seg !== "EQ" ? "BUY" : (c.side || ""), n(c.entry), n(d.sl), n(t[0]), n(t[1]), n(t[2]), st.text, r.hit || 0, res, p, r.ch || ""]);
     }
     const dec = tally.p + tally.l;

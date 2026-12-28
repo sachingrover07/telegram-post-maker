@@ -23,7 +23,8 @@ const todayIST = (d = new Date()) => d.toLocaleDateString("en-CA", { timeZone: "
 // Kisi bhi post mein brand ka naam nahi jaana chahiye (button ka link alag baat hai, sirf dikhne wala text)
 const BRAND_RX = /stock\s*market\s*guru|guru\s*ji|sp\s*trader|गुरु\s*जी|ਐਸ\s*ਪੀ\s*ਟ੍ਰੇਡਰ/i;
 const NAME_ERR = "post mein Guru Ji / SP Trader ka naam hai, isliye nahi bheji. Naam hata kar dobara bhejo";
-const fmt = n => Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, "");
+const fmt = n => Number.isInteger(n) ? String(n) : n.toFixed(2);   // 120.5 → 120.50
+const px = (c, v) => c.dp ? Number(v).toFixed(2) : fmt(v);   // dp: price mein point likha tha (jaise 120.00), toh saare price 2 ank tak
 
 const DEF_W = {
   chase: "📌 Avoid chasing momentum.",
@@ -96,24 +97,24 @@ function guessDelta(opt, strike, atm, entry) {
 }
 function derive(c) {
   if (c.kind === "option") {
-    const ix = IDX[c.index] || IDX.NIFTY, E = fmt(c.entry), { sl, targets } = optLevels(c);
+    const ix = IDX[c.index] || IDX.NIFTY, E = px(c, c.entry), { sl, targets } = optLevels(c);
     const title = `${ix.icon}${c.index} ${c.strike} ${c.opt}`;
     return {
       label: `${c.index} ${c.strike} ${c.opt}`, newHead: `${title} | STUDY`, E,
       targets, sl,
       entryLine: `🔹 Entry: ₹${E}`,
-      slNew: `🛑 Risk: ₹${fmt(sl)} wait for level`, slHit: `🛑 Risk ₹${fmt(sl)} hit`
+      slNew: `🛑 Risk: ₹${px(c, sl)} wait for level`, slHit: `🛑 Risk ₹${px(c, sl)} hit`
     };
   }
   const isOpt = c.seg !== "EQ", up = isOpt || c.side === "BUY";
   const hasE = c.entry !== null && c.entry !== undefined, hasSL = c.sl !== null && c.sl !== undefined;
-  const E = hasE ? fmt(c.entry) : null;
+  const E = hasE ? px(c, c.entry) : null;
   const label = isOpt ? `${c.name} ${c.strike} ${c.seg}` : c.name;
   return {
     label, newHead: `💹 ${label} | ${c.term} | STUDY`, E, targets: c.targets, sl: c.sl, hasE, hasSL, up,
     entryLine: !hasE ? `🔹 Wherever price will be trading, will ${up ? "buy" : "sell"} at that price`
              : isOpt ? `🔹 Entry: ₹${E}` : (up ? `🔹 Buy above: ₹${E}` : `🔹 Sell below: ₹${E}`),
-    slNew: hasSL ? `🛑 SL: ₹${fmt(c.sl)}` : null, slHit: hasSL ? `🛑 SL ₹${fmt(c.sl)} hit` : null,
+    slNew: hasSL ? `🛑 SL: ₹${px(c, c.sl)}` : null, slHit: hasSL ? `🛑 SL ₹${px(c, c.sl)} hit` : null,
     whenLine: c.when ? `🕒 After ${c.when}, not right now` : null
   };
 }
@@ -139,6 +140,7 @@ function pickLine(W, k, c, n = 0) {
   return l[(seed + n) % l.length];
 }
 
+const expText = day => day ? new Date(day + "T12:00:00Z").toLocaleDateString("en-IN", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" }) : "monthly";
 function buildFromCall(c, type, time) {
   const W = getW(), d = derive(c);
   const pts = v => fmt(Math.round(Math.abs(v - c.entry) * 100) / 100);
@@ -162,16 +164,16 @@ function buildFromCall(c, type, time) {
     const act = d.up ? "BUY" : "SELL";
     return finish([`📈 ${d.label} – ${act} (Positional)`, "", d.whenLine,
       `✅ ${d.up ? "Buy" : "Sell"} CMP: ${d.E}`,
-      `🎯 ${d.up ? "Resistance" : "Support"}: ${d.targets.map(fmt).join(" / ")}`,   // Sell mein target neeche = Support
-      `🛡️ ${d.up ? "Support" : "Resistance"}: ${fmt(c.sl)}`,
+      `🎯 ${d.up ? "Resistance" : "Support"}: ${d.targets.map(v => px(c, v)).join(" / ")}`,   // Sell mein target neeche = Support
+      `🛡️ ${d.up ? "Support" : "Resistance"}: ${px(c, c.sl)}`,
       `⏳ Holding: ${c.hold || "2–4 Days"}`, "",
       wl(W, "posDisc"), "", wl(W, "posInfo")], W);
   }
   switch (type) {
     case "new":
       return finish([d.newHead, `⏰ ${time}`, d.whenLine ? "" : null, d.whenLine, "", d.entryLine, "",
-        ...d.targets.map((v, i) => `🎯T${i + 1} ₹${fmt(v)}`), "",
-        d.slNew, `🔄 T1 ke baad SL cost (₹${d.E}) par`, c.term === "SWING" ? `⏳ Holding: ${c.hold || "1–3 Weeks"}` : null, "",
+        ...d.targets.map((v, i) => `🎯T${i + 1} ₹${px(c, v)}`), "",
+        d.slNew, `🔄 T1 ke baad SL cost (₹${d.E}) par`, c.term === "SWING" ? `⏳ Holding: ${c.hold || "1–3 Weeks"}` : c.term === "EXPIRY" ? `📅 Expiry: ${expText(c.exp)}` : null, "",
         wl(W, "chase"), wl(W, "edu"), wl(W, "notrec")], W);
     case "t1": case "t2": case "t3": {
       const n = Number(type[1]), tgt = d.targets[n - 1];
@@ -180,7 +182,7 @@ function buildFromCall(c, type, time) {
       const head = n === d.targets.length && many ? "ALL TARGETS DONE" : `T${n} DONE`;
       const cheer = pickLine(W, many && n === d.targets.length ? "tallmsg" : `t${n}msg`, c);
       return finish([`✅ ${d.label} | ${head}`, "", cheer, "", d.entryLine,
-        `🎯 T${n} ₹${fmt(tgt)} achieved (+${pts(tgt)} pts)`, `⏰ ${time}`,
+        `🎯 T${n} ₹${px(c, tgt)} achieved (+${pts(tgt)} pts)`, `⏰ ${time}`,
         ...(n === 1 && many ? ["", `🔄 SL ab cost (₹${d.E}) par`] : []), "", pickLine(W, "share", c, n), "", wl(W, "edu")], W);
     }
     case "sl":
@@ -256,8 +258,8 @@ function stockExpiry(day) {
   const y = +day.slice(0, 4), m = +day.slice(5, 7) - 1, e = lastTue(y, m);
   return day <= e ? e : lastTue(m === 11 ? y + 1 : y, (m + 1) % 12);
 }
-const isSwing = r => r.call.kind === "stock" && r.call.term === "SWING";
-// Swing call expiry wale din band hoti hai, baaki sab usi din
+const isSwing = r => r.call.kind === "stock" && ["SWING", "EXPIRY"].includes(r.call.term);
+// Swing aur Expiry call expiry wale din band hoti hai, baaki sab usi din
 const closeDay = r => isSwing(r) ? (r.call.exp || stockExpiry(r.day)) : r.day;
 const dayOver = r => { const c = closeDay(r), t = todayIST(); return c < t || (c === t && istMin() >= 15 * 60 + 30); };
 function statusOf(r) {
@@ -474,11 +476,11 @@ function parseOption(t) {
   if (strike < IDX[index].range[0] || strike >= IDX[index].range[1]) return { err: `${index} ka strike ${strike} sahi nahi lagta.` };
   const delta = dm ? readDelta(dm[1]) : am ? guessDelta(opt, strike, am[1], entry) : 0.5;
   if (!delta) return { err: dm ? "Delta 0.05 se 1 ke beech likho, jaise: Nifty 25800 CE 120 delta 0.35" : `ATM ${am[1]} aur entry ${entry} mel nahi khate, ATM check karo.` };
-  return { call: { kind: "option", index, opt, strike: String(strike), entry, delta, cut: 2 } };
+  return { call: { kind: "option", index, opt, strike: String(strike), entry, delta, cut: 2, ...(/\d\.\d/.test(t) ? { dp: 1 } : {}) } };
 }
 // "RELIANCE buy 2450 sl 2420 t 2480 2510 swing" ya "TCS 4200 CE buy 45 sl 35 t 55"
 function parseStock(t) {
-  const m = t.match(/^([a-z0-9&-]+)(?:\s+(\d+(?:\.\d+)?)\s*(ce|pe))?\s+(buy|sell)\s+(\d+(?:\.\d+)?)\s+sl\s+(\d+(?:\.\d+)?)\s+(?:t|tgt|target)s?\s+((?:\d+(?:\.\d+)?[\s,\/]*){1,3})(intraday|btst|swing|positional)?$/);
+  const m = t.match(/^([a-z0-9&-]+)(?:\s+(\d+(?:\.\d+)?)\s*(ce|pe))?\s+(buy|sell)\s+(\d+(?:\.\d+)?)\s+sl\s+(\d+(?:\.\d+)?)\s+(?:t|tgt|target)s?\s+((?:\d+(?:\.\d+)?[\s,\/]*){1,3})(intraday|btst|swing|positional|expiry)?$/);
   if (!m) return null;
   const seg = m[3] ? m[3].toUpperCase() : "EQ", side = m[4].toUpperCase(), entry = +m[5], sl = +m[6];
   const targets = m[7].trim().split(/[\s,\/]+/).filter(Boolean).map(Number), up = side === "BUY", term = (m[8] || "intraday").toUpperCase();
@@ -487,6 +489,8 @@ function parseStock(t) {
   if (!chain.every((v, i) => !i || (up ? v > chain[i - 1] : v < chain[i - 1])))
     return { err: up ? "Check karo: SL < Entry < T1 < T2 < T3 hona chahiye." : "Sell mein: SL > Entry > T1 > T2 > T3 hona chahiye." };
   const call = { kind: "stock", name: m[1].toUpperCase(), seg, side, term, strike: m[2] || "", entry, sl, targets, when: "", focus: false };
+  if ([m[5], m[6], m[7]].some(x => x.includes("."))) call.dp = 1;
+  if (term === "EXPIRY") call.exp = stockExpiry(todayIST());
   if (term === "POSITIONAL") call.hold = "2–4 Days";
   if (term === "SWING") { call.hold = "1–3 Weeks"; call.exp = stockExpiry(todayIST()); }
   return { call };
@@ -511,7 +515,7 @@ const isLive = r => r.day === todayIST() || (isSwing(r) && closeDay(r) >= todayI
 const name = r => { const d = derive(r.call); return d.label + (d.E !== null ? ` (₹${d.E})` : ""); };
 function keysFor(r) {
   const d = derive(r.call), b = (type, text) => canDo(r, type) ? [{ text, callback_data: `u:${type}:${r.id}` }] : [];
-  return [d.targets.flatMap((v, i) => b("t" + (i + 1), `T${i + 1} ₹${fmt(v)}`)),
+  return [d.targets.flatMap((v, i) => b("t" + (i + 1), `T${i + 1} ₹${px(r.call, v)}`)),
     [...b("sl", "SL ❌"), ...b("movesl", "SL on cost 🔄"), ...b("slcost", "Cost ⚪")],
     [...b("wait", "Wait ✋"), ...b("go", "Ab lo 🟢"), ...b("cancel", "Cancel 🚫"), ...b("exit", "Exit 🚪")],
     b("noentry", "No entry again ⛔")].filter(x => x.length);
@@ -581,7 +585,7 @@ Nifty 25800 CE 120 (ATM, delta 0.50)
 Nifty 26000 CE 60 delta 0.35
 Nifty 26000 CE 60 atm 25800 (delta khud nikalega)
 RELIANCE buy 2450 sl 2420 t 2480 2510
-(aakhir mein btst / swing / positional likh sakte ho)
+(aakhir mein btst / swing / positional / expiry likh sakte ho)
 
 Dobara entry:
 again Nifty 25800 CE 110

@@ -163,11 +163,11 @@ function parseOption(t) {
   if (strike < IDX[index].range[0] || strike >= IDX[index].range[1]) return { err: `${index} ka strike ${strike} sahi nahi lagta.` };
   const delta = dm ? readDelta(dm[1]) : am ? guessDelta(opt, strike, am[1], entry) : 0.5;
   if (!delta) return { err: dm ? "Delta 0.05 se 1 ke beech likho, jaise: Nifty 25800 CE 120 delta 0.35" : `ATM ${am[1]} aur entry ${entry} mel nahi khate, ATM check karo.` };
-  return { call: { kind: "option", index, opt, strike: String(strike), entry, delta, cut: 2 } };
+  return { call: { kind: "option", index, opt, strike: String(strike), entry, delta, cut: 2, ...(/\d\.\d/.test(t) ? { dp: 1 } : {}) } };
 }
 // "RELIANCE buy 2450 sl 2420 t 2480 2510 swing" ya "TCS 4200 CE buy 45 sl 35 t 55"
 function parseStock(t) {
-  const m = t.match(/^([a-z0-9&-]+)(?:\s+(\d+(?:\.\d+)?)\s*(ce|pe))?\s+(buy|sell)\s+(\d+(?:\.\d+)?)\s+sl\s+(\d+(?:\.\d+)?)\s+(?:t|tgt|target)s?\s+((?:\d+(?:\.\d+)?[\s,\/]*){1,3})(intraday|btst|swing|positional)?$/);
+  const m = t.match(/^([a-z0-9&-]+)(?:\s+(\d+(?:\.\d+)?)\s*(ce|pe))?\s+(buy|sell)\s+(\d+(?:\.\d+)?)\s+sl\s+(\d+(?:\.\d+)?)\s+(?:t|tgt|target)s?\s+((?:\d+(?:\.\d+)?[\s,\/]*){1,3})(intraday|btst|swing|positional|expiry)?$/);
   if (!m) return null;
   const seg = m[3] ? m[3].toUpperCase() : "EQ", side = m[4].toUpperCase(), entry = +m[5], sl = +m[6];
   const targets = m[7].trim().split(/[\s,\/]+/).filter(Boolean).map(Number), up = side === "BUY", term = (m[8] || "intraday").toUpperCase();
@@ -176,6 +176,8 @@ function parseStock(t) {
   if (!chain.every((v, i) => !i || (up ? v > chain[i - 1] : v < chain[i - 1])))
     return { err: up ? "Check karo: SL < Entry < T1 < T2 < T3 hona chahiye." : "Sell mein: SL > Entry > T1 > T2 > T3 hona chahiye." };
   const call = { kind: "stock", name: m[1].toUpperCase(), seg, side, term, strike: m[2] || "", entry, sl, targets, when: "", focus: false };
+  if ([m[5], m[6], m[7]].some(x => x.includes("."))) call.dp = 1;
+  if (term === "EXPIRY") call.exp = stockExpiry(todayIST());
   if (term === "POSITIONAL") call.hold = "2–4 Days";
   if (term === "SWING") { call.hold = "1–3 Weeks"; call.exp = stockExpiry(todayIST()); }
   return { call };
@@ -200,7 +202,7 @@ const isLive = r => r.day === todayIST() || (isSwing(r) && closeDay(r) >= todayI
 const name = r => { const d = derive(r.call); return d.label + (d.E !== null ? ` (₹${d.E})` : ""); };
 function keysFor(r) {
   const d = derive(r.call), b = (type, text) => canDo(r, type) ? [{ text, callback_data: `u:${type}:${r.id}` }] : [];
-  return [d.targets.flatMap((v, i) => b("t" + (i + 1), `T${i + 1} ₹${fmt(v)}`)),
+  return [d.targets.flatMap((v, i) => b("t" + (i + 1), `T${i + 1} ₹${px(r.call, v)}`)),
     [...b("sl", "SL ❌"), ...b("movesl", "SL on cost 🔄"), ...b("slcost", "Cost ⚪")],
     [...b("wait", "Wait ✋"), ...b("go", "Ab lo 🟢"), ...b("cancel", "Cancel 🚫"), ...b("exit", "Exit 🚪")],
     b("noentry", "No entry again ⛔")].filter(x => x.length);
@@ -270,7 +272,7 @@ Nifty 25800 CE 120 (ATM, delta 0.50)
 Nifty 26000 CE 60 delta 0.35
 Nifty 26000 CE 60 atm 25800 (delta khud nikalega)
 RELIANCE buy 2450 sl 2420 t 2480 2510
-(aakhir mein btst / swing / positional likh sakte ho)
+(aakhir mein btst / swing / positional / expiry likh sakte ho)
 
 Dobara entry:
 again Nifty 25800 CE 110

@@ -93,6 +93,7 @@ if (process.argv.includes("--serve")) {
   await go("sl on cost"); assert.match(chan()[0].text, /SL ON COST/); await go("cost"); assert.match(chan()[0].text, /SL HIT AT COST/);
   // Stock
   await go("RELIANCE buy 2450 sl 2420 t 2480 2510 swing"); assert.match(chan()[0].text, /RELIANCE \| SWING[\s\S]*Holding/);
+  await go("infy buy 1500.50 sl 1480 t 1520 1540.00 expiry"); assert.match(chan()[0].text, /INFY \| EXPIRY[\s\S]*₹1500\.50[\s\S]*T1 ₹1520\.00[\s\S]*T2 ₹1540\.00[\s\S]*SL: ₹1480\.00[\s\S]*Expiry: 29 Dec 2026/); await go("cancel infy");
   await go("tcs 4200 ce buy 45 sl 35 t 55"); assert.match(chan()[0].text, /TCS 4200 CE/);
   await run(() => msg("reliance buy 2450 sl 2500 t 2480")); assert.match(own()[0].text, /SL < Entry/);
   for (const bad of ["hello", "nifty 25800 120", "nifty 25800 ce", "nifty 84800 ce 100", "T1 99999"]) { await run(() => msg(bad)); assert.equal(btn(/Bhejo/), undefined, bad); assert.equal(chan().length, 0, bad); }
