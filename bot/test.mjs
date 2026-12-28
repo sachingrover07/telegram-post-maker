@@ -59,6 +59,14 @@ if (process.argv.includes("--serve")) {
   const setup = await (await worker.fetch(new Request(B + "/setup"), env)).text(); assert.match(setup, /✅ Control bot/);
   assert.match(await (await worker.fetch(new Request(B + "/setup"), {})).text(), /baaki hai: CONTROL_TOKEN/);
 
+  // Delta: pehle hi likha ho ya ATM se nikle (sirf preview dekho, bhejo nahi)
+  const pv = async t => { await run(() => msg(t)); assert.equal(chan().length, 0); return own().map(x => x.text).join("\n"); };
+  let p = await pv("nifty 26000 ce 60 delta 0.35"); assert.match(p, /Risk: ₹39 /); assert.match(p, /T1 ₹81\b[\s\S]*T2 ₹102\b[\s\S]*T3 ₹123\b/);
+  assert.match(await pv("nifty 25800 ce 120 atm 25800"), /T3 ₹210[\s\S]*Risk: ₹90 /);
+  p = await pv("nifty 26000 ce 60 atm 25800"); assert.match(p, /T1 ₹78\b/);
+  assert.match(await pv("sensex 84800 pe 340 d 25"), /T1 ₹355[\s\S]*Risk: ₹315 /);
+  assert.match(await pv("nifty 25800 ce 20"), /Risk: ₹10 /);
+  assert.match(await pv("nifty 25800 ce 120 delta 0"), /Delta 0\.05/); assert.match(await pv("nifty 25000 ce 120 atm 25800"), /mel nahi/);
   // Nayi call: pehle preview, phir ek hi baar post
   const s = await go("Nifty 25800 ce 120");
   assert.deepEqual(chan().map(x => x.chat_id), ["@stockmarket2028", "@punjabi2028"]);

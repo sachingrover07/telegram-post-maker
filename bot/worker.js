@@ -65,14 +65,39 @@ const IDX = {
 
 // ================= Post banana =================
 // call = ek trade ka data; usi se new call aur saare update posts bante hain
+// Delta: ATM = 0.50 par IDX.risk / 30-60-90 wale points; baaki strike par usi hisaab se kam ya zyada.
+// Purani calls mein delta nahi hota, unke level wahi rehte hain.
+function optLevels(c) {
+  const risk = (IDX[c.index] || IDX.NIFTY).risk, e = c.entry;
+  if (!c.delta) return { sl: e - risk, targets: [e + 30, e + 60, e + 90] };
+  const p = n => Math.max(1, Math.round(n * c.delta / 0.5)), r = p(risk), r2 = v => Math.round(v * 100) / 100;
+  return { sl: r2(r < e ? e - r : e / 2), targets: [30, 60, 90].map(n => r2(e + p(n))) };   // saste option mein SL zero se neeche na jaye
+}
+// "0.35", ".35" ya "35" → 0.35; galat ho toh null
+function readDelta(v) {
+  let d = parseFloat(String(v).replace("-", "")); if (d > 1) d /= 100;
+  return d >= 0.05 && d <= 1 ? Math.round(d * 100) / 100 : null;
+}
+// ATM (index ka bhav), strike aur premium se delta (Black-Scholes): pehle premium se volatility, phir delta. 0.05 ke step mein.
+function guessDelta(opt, strike, atm, entry) {
+  const K = Number(strike), S = Number(atm), ce = opt === "CE";
+  if (!(K > 0 && S > 0 && entry > 0)) return null;
+  if (K === S) return 0.5;
+  const N = x => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), q = Math.exp(-x * x / 2) * 0.3989422804 * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return x > 0 ? 1 - q : q; };
+  const d1 = w => Math.log(S / K) / w + w / 2, price = w => { const a = N(d1(w)), b = N(d1(w) - w); return ce ? S * a - K * b : K * (1 - b) - S * (1 - a); };
+  let lo = 1e-4, hi = 1.5;
+  if (entry <= Math.max(0, ce ? S - K : K - S) || entry >= price(hi)) return null;   // is ATM par itna premium ho hi nahi sakta
+  for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; price(m) < entry ? lo = m : hi = m; }
+  const a = N(d1(hi)), d = ce ? a : 1 - a;
+  return Math.min(0.95, Math.max(0.05, Math.round(d * 20) / 20));
+}
 function derive(c) {
   if (c.kind === "option") {
-    const ix = IDX[c.index] || IDX.NIFTY, E = fmt(c.entry);
-    const sl = c.entry - ix.risk;
+    const ix = IDX[c.index] || IDX.NIFTY, E = fmt(c.entry), { sl, targets } = optLevels(c);
     const title = `${ix.icon}${c.index} ${c.strike} ${c.opt}`;
     return {
       label: `${c.index} ${c.strike} ${c.opt}`, newHead: `${title} | STUDY`, E,
-      targets: [c.entry + 30, c.entry + 60, c.entry + 90], sl,
+      targets, sl,
       entryLine: `🔹 Entry: ₹${E}`,
       slNew: `🛑 Risk: ₹${fmt(sl)} wait for level`, slHit: `🛑 Risk ₹${fmt(sl)} hit`
     };
@@ -430,7 +455,10 @@ function parseUpdate(t) {
   for (const [re, f] of UPD) { const m = t.match(re); if (m) return { type: f(m), rest: t.slice(m[0].length).trim() }; }
   return null;
 }
+// Aakhir mein "delta 0.35" ya "atm 25700" (index ka ATM) likh sakte ho; kuch na ho toh ATM maan kar 0.50
 function parseOption(t) {
+  const dm = t.match(/\s(?:delta|d)\s*[:=]?\s*-?(\d*\.?\d+)\s*$/), am = !dm && t.match(/\satm\s*[:=]?\s*(\d+)\s*$/);
+  if (dm || am) t = t.slice(0, (dm || am).index);
   const idx = /bank\s*nifty|\bbnf|\bbn\b/.test(t) ? "BANKNIFTY" : /fin\s*nifty|\bfn\b/.test(t) ? "FINNIFTY" : /midcp|midcap|mid\s*cap/.test(t) ? "MIDCPNIFTY"
     : /sensex|\bsx\b/.test(t) ? "SENSEX" : /nifty|\bnf\b/.test(t) ? "NIFTY" : null;
   const opt = /\d?\bpe\b|\dpe\b|\bput\b/.test(t) ? "PE" : /\bce\b|\dce\b|\bcall\b/.test(t) ? "CE" : null;
@@ -441,7 +469,9 @@ function parseOption(t) {
   if (miss.length) return { err: `Yeh nahi mila: ${miss.join(", ")}.\nAise likho: Nifty 25800 CE 120` };
   if (nums.length > 2) return { err: "Number zyada hain. Aise likho: Nifty 25800 CE 120" };
   if (strike < IDX[index].range[0] || strike >= IDX[index].range[1]) return { err: `${index} ka strike ${strike} sahi nahi lagta.` };
-  return { call: { kind: "option", index, opt, strike: String(strike), entry } };
+  const delta = dm ? readDelta(dm[1]) : am ? guessDelta(opt, strike, am[1], entry) : 0.5;
+  if (!delta) return { err: dm ? "Delta 0.05 se 1 ke beech likho, jaise: Nifty 25800 CE 120 delta 0.35" : `ATM ${am[1]} aur entry ${entry} mel nahi khate, ATM check karo.` };
+  return { call: { kind: "option", index, opt, strike: String(strike), entry, delta } };
 }
 // "RELIANCE buy 2450 sl 2420 t 2480 2510 swing" ya "TCS 4200 CE buy 45 sl 35 t 55"
 function parseStock(t) {
@@ -544,7 +574,9 @@ async function sendDraft(env, cfg, log, d) {
 const HELP = `🤖 Post Maker control
 
 Nayi call:
-Nifty 25800 CE 120
+Nifty 25800 CE 120 (ATM, delta 0.50)
+Nifty 26000 CE 60 delta 0.35
+Nifty 26000 CE 60 atm 25800 (delta khud nikalega)
 RELIANCE buy 2450 sl 2420 t 2480 2510
 (aakhir mein btst / swing / positional likh sakte ho)
 

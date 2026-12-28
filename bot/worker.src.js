@@ -147,7 +147,10 @@ function parseUpdate(t) {
   for (const [re, f] of UPD) { const m = t.match(re); if (m) return { type: f(m), rest: t.slice(m[0].length).trim() }; }
   return null;
 }
+// Aakhir mein "delta 0.35" ya "atm 25700" (index ka ATM) likh sakte ho; kuch na ho toh ATM maan kar 0.50
 function parseOption(t) {
+  const dm = t.match(/\s(?:delta|d)\s*[:=]?\s*-?(\d*\.?\d+)\s*$/), am = !dm && t.match(/\satm\s*[:=]?\s*(\d+)\s*$/);
+  if (dm || am) t = t.slice(0, (dm || am).index);
   const idx = /bank\s*nifty|\bbnf|\bbn\b/.test(t) ? "BANKNIFTY" : /fin\s*nifty|\bfn\b/.test(t) ? "FINNIFTY" : /midcp|midcap|mid\s*cap/.test(t) ? "MIDCPNIFTY"
     : /sensex|\bsx\b/.test(t) ? "SENSEX" : /nifty|\bnf\b/.test(t) ? "NIFTY" : null;
   const opt = /\d?\bpe\b|\dpe\b|\bput\b/.test(t) ? "PE" : /\bce\b|\dce\b|\bcall\b/.test(t) ? "CE" : null;
@@ -158,7 +161,9 @@ function parseOption(t) {
   if (miss.length) return { err: `Yeh nahi mila: ${miss.join(", ")}.\nAise likho: Nifty 25800 CE 120` };
   if (nums.length > 2) return { err: "Number zyada hain. Aise likho: Nifty 25800 CE 120" };
   if (strike < IDX[index].range[0] || strike >= IDX[index].range[1]) return { err: `${index} ka strike ${strike} sahi nahi lagta.` };
-  return { call: { kind: "option", index, opt, strike: String(strike), entry } };
+  const delta = dm ? readDelta(dm[1]) : am ? guessDelta(opt, strike, am[1], entry) : 0.5;
+  if (!delta) return { err: dm ? "Delta 0.05 se 1 ke beech likho, jaise: Nifty 25800 CE 120 delta 0.35" : `ATM ${am[1]} aur entry ${entry} mel nahi khate, ATM check karo.` };
+  return { call: { kind: "option", index, opt, strike: String(strike), entry, delta } };
 }
 // "RELIANCE buy 2450 sl 2420 t 2480 2510 swing" ya "TCS 4200 CE buy 45 sl 35 t 55"
 function parseStock(t) {
@@ -261,7 +266,9 @@ async function sendDraft(env, cfg, log, d) {
 const HELP = `🤖 Post Maker control
 
 Nayi call:
-Nifty 25800 CE 120
+Nifty 25800 CE 120 (ATM, delta 0.50)
+Nifty 26000 CE 60 delta 0.35
+Nifty 26000 CE 60 atm 25800 (delta khud nikalega)
 RELIANCE buy 2450 sl 2420 t 2480 2510
 (aakhir mein btst / swing / positional likh sakte ho)
 
