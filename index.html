@@ -747,7 +747,7 @@
       label, newHead: `💹 ${label} | ${c.term} | STUDY`, E, targets: c.targets, sl: c.sl, hasE, hasSL, up,
       entryLine: !hasE ? `🔹 Wherever price will be trading, will ${up ? "buy" : "sell"} at that price`
                : isOpt ? `🔹 Entry: ₹${E}` : (up ? `🔹 Buy above: ₹${E}` : `🔹 Sell below: ₹${E}`),
-      slNew: hasSL ? `🛑 SL: ₹${px(c, c.sl)}` : null, slHit: hasSL ? `🛑 SL ₹${px(c, c.sl)} hit` : null,
+      slNew: hasSL ? (c.sl === 0 ? "🛑 SL: ₹0 (poora premium risk par)" : `🛑 SL: ₹${px(c, c.sl)}`) : null, slHit: hasSL ? (c.sl === 0 ? "🛑 SL ₹0: poora premium gaya" : `🛑 SL ₹${px(c, c.sl)} hit`) : null,
       whenLine: c.when ? `🕒 After ${c.when}, not right now` : null
     };
   }
@@ -866,7 +866,9 @@
     if (!name) miss.push("stock naam"); if (isOpt && !strike) miss.push("strike");
     if (!focus) { if (entry === null) miss.push("entry"); if (sl === null) miss.push("SL"); if (tg[0] === null) miss.push("T1"); }
     if (miss.length) return { err: "Bharo: " + miss.join(", ") };
-    if ([entry, sl, ...tg].some(v => v !== null && (isNaN(v) || v <= 0))) return { err: "Sirf number daalein." };
+    if ([entry, sl, ...tg].some(v => v !== null && (isNaN(v) || v < 0))) return { err: "Sirf number daalein." };
+    if ([entry, ...tg].includes(0)) return { err: "Entry aur target 0 nahi ho sakte. 0 sirf SL mein chalega." };
+    if (sl === 0 && !isOpt) return { err: "SL 0 sirf CE/PE mein chalega." };   // option mein SL 0 = poora premium risk
     if (tg[1] === null && tg[2] !== null) return { err: "T3 se pehle T2 bharo." };
     const up = isOpt || state.sSide === "BUY", targets = tg.filter(v => v !== null);
     const chain = [sl, entry, ...targets].filter(v => v !== null);

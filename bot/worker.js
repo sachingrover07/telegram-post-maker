@@ -114,7 +114,7 @@ function derive(c) {
     label, newHead: `💹 ${label} | ${c.term} | STUDY`, E, targets: c.targets, sl: c.sl, hasE, hasSL, up,
     entryLine: !hasE ? `🔹 Wherever price will be trading, will ${up ? "buy" : "sell"} at that price`
              : isOpt ? `🔹 Entry: ₹${E}` : (up ? `🔹 Buy above: ₹${E}` : `🔹 Sell below: ₹${E}`),
-    slNew: hasSL ? `🛑 SL: ₹${px(c, c.sl)}` : null, slHit: hasSL ? `🛑 SL ₹${px(c, c.sl)} hit` : null,
+    slNew: hasSL ? (c.sl === 0 ? "🛑 SL: ₹0 (poora premium risk par)" : `🛑 SL: ₹${px(c, c.sl)}`) : null, slHit: hasSL ? (c.sl === 0 ? "🛑 SL ₹0: poora premium gaya" : `🛑 SL ₹${px(c, c.sl)} hit`) : null,
     whenLine: c.when ? `🕒 After ${c.when}, not right now` : null
   };
 }
