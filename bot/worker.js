@@ -70,7 +70,8 @@ const IDX = {
 function optLevels(c) {
   const risk = (IDX[c.index] || IDX.NIFTY).risk, e = c.entry;
   if (!c.delta) return { sl: e - risk, targets: [e + 30, e + 60, e + 90] };
-  const p = n => Math.max(1, Math.round(n * c.delta / 0.5)), r = p(risk), r2 = v => Math.round(v * 100) / 100;
+  const p = n => Math.max(1, Math.round(n * c.delta / 0.5)), r = p(risk + (c.cut >= 2 ? 10 : 0)), r2 = v => Math.round(v * 100) / 100;
+  // cut 2: SL bhi 10 point neeche (ATM par; baaki strike par delta ke hisaab se).
   // cut: target delta wale level se 5 / 7 / 10 point pehle (log exact level hi laga dete hain). Chhote delta par ek tihai se zyada nahi.
   const t = (n, i) => p(n) - (c.cut ? Math.min([5, 7, 10][i], Math.floor(p(n) / 3)) : 0);
   return { sl: r2(r < e ? e - r : e / 2), targets: [30, 60, 90].map((n, i) => r2(e + t(n, i))) };   // saste option mein SL zero se neeche na jaye
@@ -473,7 +474,7 @@ function parseOption(t) {
   if (strike < IDX[index].range[0] || strike >= IDX[index].range[1]) return { err: `${index} ka strike ${strike} sahi nahi lagta.` };
   const delta = dm ? readDelta(dm[1]) : am ? guessDelta(opt, strike, am[1], entry) : 0.5;
   if (!delta) return { err: dm ? "Delta 0.05 se 1 ke beech likho, jaise: Nifty 25800 CE 120 delta 0.35" : `ATM ${am[1]} aur entry ${entry} mel nahi khate, ATM check karo.` };
-  return { call: { kind: "option", index, opt, strike: String(strike), entry, delta, cut: 1 } };
+  return { call: { kind: "option", index, opt, strike: String(strike), entry, delta, cut: 2 } };
 }
 // "RELIANCE buy 2450 sl 2420 t 2480 2510 swing" ya "TCS 4200 CE buy 45 sl 35 t 55"
 function parseStock(t) {

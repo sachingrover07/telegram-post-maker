@@ -61,10 +61,10 @@ if (process.argv.includes("--serve")) {
 
   // Delta: pehle hi likha ho ya ATM se nikle (sirf preview dekho, bhejo nahi)
   const pv = async t => { await run(() => msg(t)); assert.equal(chan().length, 0); return own().map(x => x.text).join("\n"); };
-  let p = await pv("nifty 26000 ce 60 delta 0.35"); assert.match(p, /Risk: ₹39 /); assert.match(p, /T1 ₹76\b[\s\S]*T2 ₹95\b[\s\S]*T3 ₹113\b/);
-  assert.match(await pv("nifty 25800 ce 120 atm 25800"), /T3 ₹200[\s\S]*Risk: ₹90 /);
+  let p = await pv("nifty 26000 ce 60 delta 0.35"); assert.match(p, /Risk: ₹32 /); assert.match(p, /T1 ₹76\b[\s\S]*T2 ₹95\b[\s\S]*T3 ₹113\b/);
+  assert.match(await pv("nifty 25800 ce 120 atm 25800"), /T3 ₹200[\s\S]*Risk: ₹80 /);
   p = await pv("nifty 26000 ce 60 atm 25800"); assert.match(p, /T1 ₹73\b/);
-  assert.match(await pv("sensex 84800 pe 340 d 25"), /T1 ₹350[\s\S]*Risk: ₹315 /);
+  assert.match(await pv("sensex 84800 pe 340 d 25"), /T1 ₹350[\s\S]*Risk: ₹310 /);
   assert.match(await pv("nifty 25800 ce 20"), /Risk: ₹10 /);
   assert.match(await pv("nifty 25800 ce 120 delta 0"), /Delta 0\.05/); assert.match(await pv("nifty 25000 ce 120 atm 25800"), /mel nahi/);
   // Nayi call: pehle preview, phir ek hi baar post
