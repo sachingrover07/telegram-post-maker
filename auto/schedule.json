@@ -5,7 +5,7 @@
     "guruji": ["@stockmarket2028"],
     "sp": ["@punjabi2028"]
   },
-  "jobs": { "morning": true, "recap": true, "quiz": true, "seekh": true, "youtube": false, "members": true },
+  "jobs": { "morning": false, "recap": false, "quiz": true, "seekh": true, "youtube": false, "members": true },
   "youtube": { "guruji": "UCmpX7piyauNNcqG2VwGPagw", "sp": "UCUeURMROElIJBfkDOqvfcpg" },
   "videoText": {
     "guruji": "🎬 NAYA VIDEO AA GAYA!\n\n📌 {title}\n\n👉 Abhi dekho: {link}\n\nPasand aaye toh Like, Share aur Follow zaroor karna 🙏\n\n⚠️Educational purpose only.",
@@ -21,8 +21,8 @@
     "sp": "📢 MARKET HOLIDAY\n\n🗓 {day} ({date}) {name} ਕਰਕੇ share market ਬੰਦ ਰਹੇਗੀ।\nNSE ਤੇ BSE ਦੋਵਾਂ ਵਿੱਚ trading ਨਹੀਂ ਹੋਵੇਗੀ। 🏖\n\nਆਰਾਮ ਕਰੋ, charts ਪੜ੍ਹੋ, ਸਿੱਖਦੇ ਰਹੋ 📚\nਅਗਲੇ trading ਦਿਨ ਨਵੇਂ levels ਨਾਲ ਮਿਲਾਂਗੇ! 🙏"
   },
   "pinText": {
-    "guruji": "👋 SWAGAT HAI! YAHAN ROZ KYA MILTA HAI?\n\nMarket Days (Monday to Friday):\n\n🌅 Subah: GIFT Nifty, US aur Asia market, pichhla close\n🧠 Dopahar: ek chhota quiz\n📖 Shaam: aaj ki seekh, aasaan bhasha mein\n📊 Raat: poore din ka market recap\n📈 Beech mein: option aur stock ki study posts\n\n🎯 Naye ho? Yahan se shuru karo:\n1️⃣ Kisi bhi book ka Chapter 1 free padho\n2️⃣ Virtual money se practice karo\n3️⃣ Roz ka quiz khelo\n\n🔔 Notification ON rakho, taaki quiz aur recap miss na ho.\n\n⚠️ Yahan sab kuch sirf seekhne ke liye hai. Hum SEBI registered nahi hain. Koi post buy ya sell ki salah nahi hai.",
-    "sp": "👋 ਜੀ ਆਇਆਂ ਨੂੰ! ਇੱਥੇ ਰੋਜ਼ ਕੀ ਮਿਲਦਾ ਹੈ?\n\nMarket ਵਾਲੇ ਦਿਨ (ਸੋਮਵਾਰ ਤੋਂ ਸ਼ੁੱਕਰਵਾਰ):\n\n🌅 ਸਵੇਰੇ: GIFT Nifty, US ਤੇ Asia market, ਪਿਛਲਾ close\n🧠 ਦੁਪਹਿਰੇ: ਇੱਕ ਛੋਟਾ quiz\n📖 ਸ਼ਾਮ ਨੂੰ: ਅੱਜ ਦੀ ਸਿੱਖਿਆ, ਸੌਖੀ ਭਾਸ਼ਾ ਵਿੱਚ\n📊 ਰਾਤ ਨੂੰ: ਪੂਰੇ ਦਿਨ ਦਾ market recap\n📈 ਵਿੱਚ-ਵਿੱਚ: option ਤੇ stock ਦੀਆਂ study posts\n\n🎯 ਨਵੇਂ ਹੋ? ਇੱਥੋਂ ਸ਼ੁਰੂ ਕਰੋ:\n1️⃣ ਕਿਸੇ ਵੀ book ਦਾ Chapter 1 free ਪੜ੍ਹੋ (Hindi, Hinglish ਜਾਂ English)\n2️⃣ Virtual money ਨਾਲ practice ਕਰੋ\n3️⃣ ਰੋਜ਼ ਦਾ quiz ਖੇਡੋ\n\n🔔 Notification ON ਰੱਖੋ, ਤਾਂ ਜੋ quiz ਤੇ recap miss ਨਾ ਹੋਵੇ।\n\n⚠️ ਇੱਥੇ ਸਭ ਕੁਝ ਸਿਰਫ਼ ਸਿੱਖਣ ਲਈ ਹੈ। ਅਸੀਂ SEBI registered ਨਹੀਂ ਹਾਂ। ਕੋਈ ਵੀ post buy ਜਾਂ sell ਦੀ ਸਲਾਹ ਨਹੀਂ ਹੈ।"
+    "guruji": "👋 SWAGAT HAI! YAHAN ROZ KYA MILTA HAI?\n\nMarket Days (Monday to Friday):\n\n🧠 Dopahar: ek chhota quiz\n📖 Shaam: aaj ki seekh, aasaan bhasha mein\n📈 Beech mein: option aur stock ki study posts\n\n🎯 Naye ho? Yahan se shuru karo:\n1️⃣ Kisi bhi book ka Chapter 1 free padho\n2️⃣ Free calculators se apna risk nikaalo\n3️⃣ Roz ka quiz khelo\n\n🔔 Notification ON rakho, taaki quiz aur seekh miss na ho.\n\n⚠️ Yahan sab kuch sirf seekhne ke liye hai. Hum SEBI registered nahi hain. Koi post buy ya sell ki salah nahi hai.",
+    "sp": "👋 ਜੀ ਆਇਆਂ ਨੂੰ! ਇੱਥੇ ਰੋਜ਼ ਕੀ ਮਿਲਦਾ ਹੈ?\n\nMarket ਵਾਲੇ ਦਿਨ (ਸੋਮਵਾਰ ਤੋਂ ਸ਼ੁੱਕਰਵਾਰ):\n\n🧠 ਦੁਪਹਿਰੇ: ਇੱਕ ਛੋਟਾ quiz\n📖 ਸ਼ਾਮ ਨੂੰ: ਅੱਜ ਦੀ ਸਿੱਖਿਆ, ਸੌਖੀ ਭਾਸ਼ਾ ਵਿੱਚ\n📈 ਵਿੱਚ-ਵਿੱਚ: option ਤੇ stock ਦੀਆਂ study posts\n\n🎯 ਨਵੇਂ ਹੋ? ਇੱਥੋਂ ਸ਼ੁਰੂ ਕਰੋ:\n1️⃣ ਕਿਸੇ ਵੀ book ਦਾ Chapter 1 free ਪੜ੍ਹੋ (Hindi, Hinglish ਜਾਂ English)\n2️⃣ Free calculators ਨਾਲ ਆਪਣਾ risk ਕੱਢੋ\n3️⃣ ਰੋਜ਼ ਦਾ quiz ਖੇਡੋ\n\n🔔 Notification ON ਰੱਖੋ, ਤਾਂ ਜੋ quiz ਤੇ ਸਿੱਖਿਆ miss ਨਾ ਹੋਵੇ।\n\n⚠️ ਇੱਥੇ ਸਭ ਕੁਝ ਸਿਰਫ਼ ਸਿੱਖਣ ਲਈ ਹੈ। ਅਸੀਂ SEBI registered ਨਹੀਂ ਹਾਂ। ਕੋਈ ਵੀ post buy ਜਾਂ sell ਦੀ ਸਲਾਹ ਨਹੀਂ ਹੈ।"
   },
   "promoSaleEnd": 1798828200000,
   "promo": {

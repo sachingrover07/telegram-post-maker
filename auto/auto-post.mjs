@@ -119,7 +119,7 @@ const siteButtons = (web, brand) => !web ? [] : [[{ text: brand === "sp" ? "📚
 // Ek hi baar haath se bhejne wala swagat message; pin aap Telegram mein karte ho
 const pinButtons = (l, brand) => { const pa = brand === "sp", at = p => "https://stockmarketguruji.co.in/" + p; return { reply_markup: { inline_keyboard: [
     [{ text: pa ? "📖 Free chapter ਪੜ੍ਹੋ" : "📖 Free chapter padho", url: at("books.html") }],
-    [{ text: "🎮 Free Paper Trading", url: at("paper-trading.html") }], [{ text: "🧮 Free Tools", url: at("tools.html") }, { text: "📒 Trading Journal", url: at("journal.html") }]] } }; };
+    [{ text: "🧮 Free Tools", url: at("tools.html") }, { text: "📒 Trading Journal", url: at("journal.html") }]] } }; };
 const pinMessage = () => toBrands((l, brand) => cfg.pinText[brand], pinButtons);
 // Channel mein pehle se pin kiya hua swagat message naye text se badlo (naya message nahi jata, notification bhi nahi)
 async function pinUpdate() {
