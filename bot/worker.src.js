@@ -199,7 +199,7 @@ const name = r => { const d = derive(r.call); return d.label + (d.E !== null ? `
 function keysFor(r) {
   const d = derive(r.call), b = (type, text) => canDo(r, type) ? [{ text, callback_data: `u:${type}:${r.id}` }] : [];
   return [d.targets.flatMap((v, i) => b("t" + (i + 1), `T${i + 1} ₹${px(r.call, v)}`)),
-    [...b("sl", `SL ₹${d.sl === 0 ? 0 : px(r.call, d.sl)} ❌`), ...b("movesl", "SL on cost 🔄"), ...b("slcost", "Cost ⚪")],
+    [...b("sl", `SL ₹${d.sl ? px(r.call, d.sl) : 0} ❌`), ...b("movesl", "SL on cost 🔄"), ...b("slcost", "Cost ⚪")],
     [...b("wait", "Wait ✋"), ...b("go", "Ab lo 🟢"), ...b("cancel", "Cancel 🚫"), ...b("exit", "Exit 🚪")],
     b("noentry", "No entry again ⛔")].filter(x => x.length);
 }

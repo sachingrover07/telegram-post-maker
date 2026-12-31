@@ -74,6 +74,18 @@ if (process.argv.includes("--serve")) {
     await run(() => msg("calls")); const all = own().flatMap(m => (m.reply_markup?.inline_keyboard || []).flat()).map(b => b.text + " ").join("");
     assert.match(all, re, id); await sync({ deleted: [id] });
   }
+  // Focus call (app se): SL, Entry ya Target na ho toh bhi "calls" poori list dikhaye, SL ka button na aaye
+  for (const [i, x] of [[1, { entry: null, sl: null, targets: [] }], [2, { entry: 100, sl: null, targets: [] }], [3, { entry: null, sl: null, targets: [], dp: 1 }]]) {
+    const at0 = Date.now(), mk = (id, call, d) => ({ id, at: at0 - d, day: "2026-12-24", call, text: "x", msgs: { "@a": 5 }, hit: 0, sl: false, cost: false, ups: [], u: at0 });
+    const ids = ["fokas" + i, "baad" + i];
+    await sync({ log: [mk(ids[0], { kind: "stock", name: "LUPIN", seg: "EQ", side: "BUY", term: "INTRADAY", strike: "", when: "", focus: true, ...x }, 5), mk(ids[1], { kind: "option", index: "NIFTY", opt: "CE", strike: "26000", entry: 120, cut: 4 }, 0)] });
+    for (const h of ["T11:00", "T15:40"]) {
+      at("2026-12-24" + h); await run(() => msg("calls")); const all = own().map(m => m.text).join("\n");
+      assert.doesNotMatch(all, /Gadbad/, "focus " + i); assert.match(all, /LUPIN/); assert.match(all, /26000 CE/, "focus ke baad wali call bhi dikhe");
+      assert(!(own().find(m => /LUPIN/.test(m.text)).reply_markup?.inline_keyboard || []).flat().some(b => /^SL ₹/.test(b.text)));
+    }
+    at("2026-12-24T11:00"); await sync({ deleted: ids });
+  }
   // Nayi call: pehle preview, phir ek hi baar post
   const s = await go("Nifty 25800 ce 120");
   assert.deepEqual(chan().map(x => x.chat_id), ["@stockmarket2028", "@punjabi2028"]);
