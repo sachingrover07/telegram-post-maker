@@ -322,18 +322,15 @@
     <div class="row">
       <div><label for="strike">Strike</label><input id="strike" class="go" inputmode="numeric" placeholder="25800"></div>
       <div><label for="entry">Entry ₹</label><input id="entry" class="go" inputmode="decimal" placeholder="120"></div>
-      <div><label for="delta">Delta</label><input id="delta" class="go" inputmode="decimal" autocomplete="off" placeholder="Auto 0.50"></div>
     </div>
-    <div class="hint" id="deltaHint"></div>
+    <div class="hint" id="lvlHint"></div>
 
     <div class="chainHead">
       <label for="atm" style="margin:0">ATM</label>
       <button class="btn alt small" id="atmDown" aria-label="ATM neeche">◀</button>
       <input id="atm" inputmode="numeric" autocomplete="off" placeholder="25800">
       <button class="btn alt small" id="atmUp" aria-label="ATM upar">▶</button>
-      <button class="btn alt small" id="atmLive" aria-label="Live ATM lao">🔄</button>
     </div>
-    <div class="hint" id="atmHint"></div>
     <div class="chainCols"><span>CE</span><span>Strike</span><span>PE</span></div>
     <div id="chain"></div>
     <div class="rules" style="margin-top:6px">Strike par CE ya PE dabao, phir Entry daalkar Enter.</div>
@@ -556,8 +553,10 @@
   </details>
 
   <div class="rules" id="optRules">
-    Rules: SL aur target <b>delta</b> se bante hain. ATM (delta 0.50): T1/T2/T3 = Entry +25 / +53 / +80 (delta wale level se 5, 7, 10 point pehle); SL: NIFTY, FINNIFTY, MIDCP = Entry −40; SENSEX, BANKNIFTY = Entry −60.<br>
-    Delta kam toh SL aur target chhote, zyada toh bade. Delta khaali chhodo toh app strike, ATM aur Entry se khud nikalta hai. ATM bhi live market se khud aata hai (🤖 Telegram se control juda ho toh). Haath se badla ATM 10 minute rehta hai, 🔄 se turant live.<br>
+    Rules: SL aur target <b>fix point</b> par hain, har strike par ek jaise.<br>
+    NIFTY, FINNIFTY, MIDCP: SL = Entry −35, T1/T2/T3 = Entry +20 / +35 / +60.<br>
+    SENSEX, BANKNIFTY: SL = Entry −60, T1/T2/T3 = Entry +35 / +60 / +100.<br>
+    Entry sasti ho toh SL entry ke aadhe se neeche nahi jaata (jaise Entry 40, SL 20).<br>
     Strike gap: NIFTY 50, SENSEX 100, BANKNIFTY 100, FINNIFTY 50, MIDCP 25. Strike se index apne aap chun leta hai.
   </div>
   </div>
@@ -688,47 +687,33 @@
 
   // </bot>
   // ================= Index settings =================
-  // icon: heading ka emoji (SENSEX purane format jaisa bina space), risk: Entry se kitna neeche,
+  // icon: heading ka emoji (SENSEX purane format jaisa bina space), fix: [SL, T1, T2, T3] entry se kitne point, risk: purani calls ka SL,
   // step: strike gap, atm: shuru ka ATM, range: is index ke strike kis daire mein hote hain
   // <bot>
   const IDX = {
-    NIFTY:      { icon: "📊 ", risk: 30, step: 50,  atm: 25800, range: [15000, 40000] },
-    SENSEX:     { icon: "📈",  risk: 50, step: 100, atm: 84800, range: [62000, 130000] },
-    BANKNIFTY:  { icon: "📊 ", risk: 50, step: 100, atm: 59000, range: [40000, 80000] },
-    FINNIFTY:   { icon: "📊 ", risk: 30, step: 50,  atm: 27500, range: [15000, 45000] },
-    MIDCPNIFTY: { icon: "📊 ", risk: 30, step: 25,  atm: 13500, range: [7000, 22000] }
+    NIFTY:      { icon: "📊 ", fix: [35, 20, 35, 60], risk: 30, step: 50,  atm: 25800, range: [15000, 40000] },
+    SENSEX:     { icon: "📈",  fix: [60, 35, 60, 100], risk: 50, step: 100, atm: 84800, range: [62000, 130000] },
+    BANKNIFTY:  { icon: "📊 ", fix: [60, 35, 60, 100], risk: 50, step: 100, atm: 59000, range: [40000, 80000] },
+    FINNIFTY:   { icon: "📊 ", fix: [35, 20, 35, 60], risk: 30, step: 50,  atm: 27500, range: [15000, 45000] },
+    MIDCPNIFTY: { icon: "📊 ", fix: [35, 20, 35, 60], risk: 30, step: 25,  atm: 13500, range: [7000, 22000] }
   };
 
   // ================= Post banana =================
   // call = ek trade ka data; usi se new call aur saare update posts bante hain
-  // Delta: ATM = 0.50 par IDX.risk / 30-60-90 wale points; baaki strike par usi hisaab se kam ya zyada.
-  // Purani calls mein delta nahi hota, unke level wahi rehte hain.
+  // cut 3: fix point (IDX.fix), SL entry ke aadhe se neeche nahi.
+  // Usse purani calls (delta wali, ya bina delta) ke level wahi rehte hain jo bheje the.
   function optLevels(c) {
-    const risk = (IDX[c.index] || IDX.NIFTY).risk, e = c.entry;
+    const { risk, fix } = IDX[c.index] || IDX.NIFTY, e = c.entry;
+    if (c.cut === 3) {
+      const r2 = v => Math.round(v * 100) / 100, half = Number.isInteger(e) ? Math.ceil(e / 2) : e / 2;
+      return { sl: r2(Math.max(e - fix[0], half)), targets: fix.slice(1).map(n => r2(e + n)) };
+    }
     if (!c.delta) return { sl: e - risk, targets: [e + 30, e + 60, e + 90] };
     const p = n => Math.max(1, Math.round(n * c.delta / 0.5)), r = p(risk + (c.cut >= 2 ? 10 : 0)), r2 = v => Math.round(v * 100) / 100;
     // cut 2: SL bhi 10 point neeche (ATM par; baaki strike par delta ke hisaab se).
     // cut: target delta wale level se 5 / 7 / 10 point pehle (log exact level hi laga dete hain). Chhote delta par ek tihai se zyada nahi.
     const t = (n, i) => p(n) - (c.cut ? Math.min([5, 7, 10][i], Math.floor(p(n) / 3)) : 0);
     return { sl: r2(r < e ? e - r : e / 2), targets: [30, 60, 90].map((n, i) => r2(e + t(n, i))) };   // saste option mein SL zero se neeche na jaye
-  }
-  // "0.35", ".35" ya "35" → 0.35; galat ho toh null
-  function readDelta(v) {
-    let d = parseFloat(String(v).replace("-", "")); if (d > 1) d /= 100;
-    return d >= 0.05 && d <= 1 ? Math.round(d * 100) / 100 : null;
-  }
-  // ATM (index ka bhav), strike aur premium se delta (Black-Scholes): pehle premium se volatility, phir delta. 0.05 ke step mein.
-  function guessDelta(opt, strike, atm, entry) {
-    const K = Number(strike), S = Number(atm), ce = opt === "CE";
-    if (!(K > 0 && S > 0 && entry > 0)) return null;
-    if (K === S) return 0.5;
-    const N = x => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), q = Math.exp(-x * x / 2) * 0.3989422804 * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return x > 0 ? 1 - q : q; };
-    const d1 = w => Math.log(S / K) / w + w / 2, price = w => { const a = N(d1(w)), b = N(d1(w) - w); return ce ? S * a - K * b : K * (1 - b) - S * (1 - a); };
-    let lo = 1e-4, hi = 1.5;
-    if (entry <= Math.max(0, ce ? S - K : K - S) || entry >= price(hi)) return null;   // is ATM par itna premium ho hi nahi sakta
-    for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; price(m) < entry ? lo = m : hi = m; }
-    const a = N(d1(hi)), d = ce ? a : 1 - a;
-    return Math.min(0.95, Math.max(0.05, Math.round(d * 20) / 20));
   }
   function derive(c) {
     if (c.kind === "option") {
@@ -852,11 +837,8 @@
       // Update (T1, SL...) hamesha bheji hui call ke level par
       const old = !["new", "reentry"].includes(state.type) && findRecord(call);
       if (old) { for (const k of ["delta", "cut", "dp"]) if (old.call[k]) call[k] = old.call[k]; return { call, sent: true }; }
-      const own = $("delta").value.trim();
-      if (own && !readDelta(own)) return { err: "Delta 0.05 se 1 ke beech likho, jaise 0.35." };
-      const g = own ? null : autoDelta(call);
-      call.delta = own ? readDelta(own) : g.d; call.cut = 2;
-      return { call, how: own ? "aapka" : g.how, warn: !!(g && g.warn) };
+      call.cut = 3;
+      return { call };
     }
     const num = id => { const v = $(id).value.trim(); return v === "" ? null : parseFloat(v); };
     const name = $("sName").value.trim().toUpperCase(), seg = state.sSeg, isOpt = seg !== "EQ";
@@ -884,19 +866,13 @@
     return { call };
   }
 
-  const atmToday = i => localStorage.getItem("tg_atmday_" + i) === todayIST();
-  function autoDelta(c) {
-    const atm = Number(localStorage.getItem("tg_atm_" + c.index)) || 0;
-    if (!atmToday(c.index)) return { d: 0.5, warn: true, how: "ATM maan kar. Live ATM abhi nahi aaya; doosri strike ho toh neeche ATM daal kar Enter dabao" };
-    const d = guessDelta(c.opt, c.strike, atm, c.entry);
-    return d ? { d, how: `auto, ATM ${atm}` } : { d: 0.5, warn: true, how: `ATM maan kar. ATM ${atm} aur Entry mel nahi khate, ATM check karo` };
-  }
-  function showDelta() {
+  function showLevels() {
     if (state.mode !== "option") return;
-    const f = formCall(), c = f.call; $("delta").placeholder = "Auto" + (c && c.delta && !$("delta").value.trim() ? " " + c.delta.toFixed(2) : "");
-    if (!c) return showHint("deltaHint", $("entry").value.trim() ? f.err : "", "err");
+    const f = formCall(), c = f.call;
+    if (!c) return showHint("lvlHint", "");
     const l = optLevels(c), n = v => (v > c.entry ? "+" : "−") + fmt(Math.round(Math.abs(v - c.entry) * 100) / 100);
-    showHint("deltaHint", `Delta ${c.delta ? c.delta.toFixed(2) : "0.50"} (${f.sent ? "bheji hui call wala" : f.how})\nSL ${n(l.sl)} | Target ${l.targets.map(n).join(" / ")}`, f.warn ? "err" : "");
+    const half = c.cut === 3 && l.sl > c.entry - (IDX[c.index] || IDX.NIFTY).fix[0];
+    showHint("lvlHint", `${f.sent ? "Bheji hui call: " : ""}SL ${n(l.sl)}${half ? " (sasti entry, isliye aadhi)" : ""} | Target ${l.targets.map(n).join(" / ")}`);
   }
   let formErr = "";
   function buildPost() {
@@ -919,7 +895,7 @@
     const anyStock = ["sName", "sEntry", "sSL", "sT1"].some(id => $(id).value.trim());
     showHint("stockHint", state.mode === "stock" && anyStock ? formErr : "", "err");
     if (chainReady) syncIndexChain();
-    showDelta();
+    showLevels();
     updateButtons();
   }
   const canSend = () => !!$("out").value.trim() && (genOk || dirty || summaryMode);
@@ -969,7 +945,7 @@
     if (state.mode === "option") renderChain(true);
     (state.mode === "stock" ? $("sName") : $("quick")).focus();
   });
-  ["sName", "sStrike", "sEntry", "sSL", "sT1", "sT2", "sT3", "sWhen", "sHold", "entry", "delta", "time"].forEach(id => $(id).addEventListener("input", render));
+  ["sName", "sStrike", "sEntry", "sSL", "sT1", "sT2", "sT3", "sWhen", "sHold", "entry", "time"].forEach(id => $(id).addEventListener("input", render));
   // Time khaali = auto (hamesha abhi ka time). Khud likho toh wahi time us post par.
   $("nowBtn").addEventListener("click", () => { $("time").value = ""; tickTime(); render(); });
   function tickTime() {
@@ -1460,7 +1436,7 @@
     if (state.mode !== m) $("mode").querySelector(`button[data-v="${m}"]`).click();
     if (m === "option") {
       setSeg("index", c.index); setSeg("opt", c.opt);
-      $("quick").value = ""; showHint("quickHint", ""); $("strike").value = c.strike; $("entry").value = ""; $("delta").value = "";
+      $("quick").value = ""; showHint("quickHint", ""); $("strike").value = c.strike; $("entry").value = "";
     } else {
       $("sName").value = c.name; setSeg("sSeg", c.seg); setSeg("sSide", c.side); setSeg("sTerm", c.term);
       $("sStrike").value = c.strike || "";
@@ -1653,7 +1629,7 @@
   // Aap kuch likh ya bhej rahe ho toh apne aap wali post preview ko nahi chhedegi
   function formBusy() {
     if (sending || dirty || summaryMode || state.mode === "promo" || !$("pinModal").hidden || !$("editModal").hidden) return true;
-    const ids = state.mode === "stock" ? ["sName", "sStrike", "sEntry", "sSL", "sT1", "sT2", "sT3", "sWhen"] : ["quick", "strike", "entry", "delta"];
+    const ids = state.mode === "stock" ? ["sName", "sStrike", "sEntry", "sSL", "sT1", "sT2", "sT3", "sWhen"] : ["quick", "strike", "entry"];
     return ids.some(id => $(id).value.trim());
   }
   // <bot>
@@ -2204,7 +2180,7 @@
   function clearForm() {
     const ids = state.mode === "stock"
       ? ["sName", "sStrike", "sEntry", "sSL", "sT1", "sT2", "sT3", "sWhen"]
-      : ["quick", "strike", "entry", "delta"];
+      : ["quick", "strike", "entry"];
     ids.forEach(id => { $(id).value = ""; });
     $("sExp").value = stockExpiry(todayIST());
     if (state.mode === "option") showHint("quickHint", "");
@@ -2215,20 +2191,13 @@
 
   const autoTime = () => !$("time").value.trim() && !dirty && !summaryMode;
   $("sendBtn").addEventListener("click", async () => {
-    if (!canSend() || sending || atmWait || !ready("sendHint")) return;
-    // Turant likh kar bheja ho toh live ATM ka 3 second tak intezaar
-    if (state.mode === "option" && ["new", "reentry"].includes(state.type) && !dirty && !summaryMode && !$("delta").value.trim()) {
-      atmWait = true; liveAtm();
-      for (let i = 0; i < 30 && spotBusy === state.index; i++) await new Promise(r => setTimeout(r, 100));
-      atmWait = false; if (!canSend()) return;
-    }
+    if (!canSend() || sending || !ready("sendHint")) return;
     if (autoTime()) render();   // bhejte waqt bilkul abhi ka time
     let text = $("out").value.trim();
     const kind = summaryMode ? "summary" : state.type === "new" ? "new" : state.type === "reentry" ? "reentry" : "update";
     const call = kind === "summary" ? null : (formCall().call || null);
     const rec = kind === "update" && call ? findRecord(call) : kind === "reentry" && call ? findContract(call) : null;
-    atmHold = true; let token;   // PIN ke dauraan ATM (aur level) wahi rahe
-    try { token = await getToken(`${rec ? "↪️ Reply: " + derive(rec.call).label + "\n" : ""}➡️ ${getChats().join(", ")}\n\n${text}`); } finally { atmHold = false; }
+    const token = await getToken(`${rec ? "↪️ Reply: " + derive(rec.call).label + "\n" : ""}➡️ ${getChats().join(", ")}\n\n${text}`);
     if (!token) return;
     if (autoTime()) { render(); text = $("out").value.trim(); }   // PIN mein der lagi ho toh time phir se
     sending = true; updateButtons(); showHint("sendHint", "Bhej raha hoon...");
@@ -2258,10 +2227,9 @@
   }
   function setAtm(v) {
     if (isNaN(v) || v <= 0) return;
-    atmMan[state.index] = Date.now(); showHint("atmHint", "✍️ Aapka ATM (10 minute tak). 🔄 dabao toh live.");
     v = roundAtm(v); $("atm").value = v;
-    localStorage.setItem("tg_atm_" + state.index, v); localStorage.setItem("tg_atmday_" + state.index, todayIST());
-    renderChain(true); if (!dirty && !summaryMode) render();
+    localStorage.setItem("tg_atm_" + state.index, v);
+    renderChain(true);
   }
   function renderChain(scroll) {
     const box = $("chain"), step = STEP[state.index];
@@ -2293,43 +2261,8 @@
   $("atmUp").addEventListener("click", () => setAtm((parseFloat($("atm").value) || DEF_ATM[state.index]) + STEP[state.index]));
   $("atmDown").addEventListener("click", () => setAtm((parseFloat($("atm").value) || DEF_ATM[state.index]) - STEP[state.index]));
 
-  // ---- Live ATM: control bot ka server index ka bhav deta hai ----
-  const atmMan = {}, spotAt = {}; let atmHold = false, atmWait = false, spotBusy = "";
-  async function liveAtm(force) {
-    const ix = state.index, cfg = srvCfg();
-    if (state.mode !== "option" || document.hidden || spotBusy === ix) return;
-    if (!cfg) return showHint("atmHint", "ATM khud set ho, iske liye neeche 🤖 Telegram se control jodo.");
-    if (force) delete atmMan[ix];
-    else if (Date.now() - (atmMan[ix] || 0) < 6e5 || Date.now() - (spotAt[ix] || 0) < 15000) return;
-    spotBusy = ix; spotAt[ix] = Date.now();
-    let j = null, old = false;
-    try {
-      const r = await fetch(cfg.url + "/spot", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + cfg.key }, body: JSON.stringify({ index: ix }), signal: AbortSignal.timeout(10000) });
-      const t = await r.text(); try { j = JSON.parse(t); } catch { old = r.ok; }
-    } catch { }
-    if (spotBusy === ix) spotBusy = "";
-    // PIN khula ho ya post ja rahi ho toh level mat badlo; beech mein index ya ATM haath se badla ho toh bhi nahi
-    if (atmHold || sending || ix !== state.index || Date.now() - (atmMan[ix] || 0) < 6e5) return;
-    if (!j || !j.ok || !(j.p > 0)) return showHint("atmHint", old ? "Cloudflare par bot ka naya code lagana baaki hai." : "⚠️ Live ATM nahi mila, ATM khud dekh lo.", "err");
-    const v = roundAtm(j.p), was = roundAtm(parseFloat($("atm").value) || 0), today = todayIST(new Date(j.at)) === todayIST();
-    const at = new Date(j.at).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" });
-    showHint("atmHint", today ? `🟢 Live ${ix} ${fmt(Math.round(j.p))} (${at})` : `Pichhla close ${fmt(Math.round(j.p))}, aaj ka bhav market khulne par`, today ? "ok" : "");
-    const fresh = today && !atmToday(ix);
-    localStorage.setItem("tg_atm_" + ix, v); if (today) localStorage.setItem("tg_atmday_" + ix, todayIST());
-    if (v === was && !fresh) return;
-    if (v !== was) {   // chain hile nahi: jo strike ungli ke neeche hai wahin rahe
-      const box = $("chain"), n = (v - was) / STEP[ix], h = box.querySelector(".crow")?.offsetHeight || 0, top = box.scrollTop;
-      $("atm").value = v; renderChain(Math.abs(n) > 5); if (Math.abs(n) <= 5) box.scrollTop = top - n * h;
-    }
-    if (!dirty && !summaryMode) render();
-  }
-  $("atmLive").addEventListener("click", () => liveAtm(true));
-  ["strike", "entry", "quick"].forEach(id => $(id).addEventListener("input", () => liveAtm()));
-  setInterval(() => liveAtm(), 20000);
-  document.addEventListener("visibilitychange", () => liveAtm());
-
   let lastIndex = state.index;
-  function syncIndexChain() { if (state.index !== lastIndex) { lastIndex = state.index; showHint("atmHint", ""); loadAtm(); delete spotAt[state.index]; liveAtm(); } else renderChain(false); }
+  function syncIndexChain() { if (state.index !== lastIndex) { lastIndex = state.index; loadAtm(); } else renderChain(false); }
 
   // ================= Stock naam search (sare NSE stocks) =================
   // Poori list stocks.json se aati hai (auto/update-stocks.mjs roz banata hai). Neeche wali list = aasaan naam + jab tak woh na mile.
@@ -2655,7 +2588,6 @@
   loadCfg();
   autoClose();
   syncNow();
-  liveAtm();
 </script>
 </body>
 </html>

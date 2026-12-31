@@ -10,7 +10,6 @@
 //
 //   GET /setup → bot ko is Worker se jodta hai (deploy ke baad ek baar kholo)
 //   POST /tg   → Telegram ke message       POST /sync → app ki calls       POST /schedule → tay waqt ki post
-//   POST /spot → index ka live bhav (app ka auto ATM)
 
 const APP_ORIGIN = "https://post.stockmarketguruji.co.in";
 const DEFAULT_CHATS = ["@stockmarket2028", "@punjabi2028"];   // app judne se pehle ke liye
@@ -58,43 +57,29 @@ function withFooter(text, ch) {
 
 
 const IDX = {
-  NIFTY:      { icon: "📊 ", risk: 30, step: 50,  atm: 25800, range: [15000, 40000] },
-  SENSEX:     { icon: "📈",  risk: 50, step: 100, atm: 84800, range: [62000, 130000] },
-  BANKNIFTY:  { icon: "📊 ", risk: 50, step: 100, atm: 59000, range: [40000, 80000] },
-  FINNIFTY:   { icon: "📊 ", risk: 30, step: 50,  atm: 27500, range: [15000, 45000] },
-  MIDCPNIFTY: { icon: "📊 ", risk: 30, step: 25,  atm: 13500, range: [7000, 22000] }
+  NIFTY:      { icon: "📊 ", fix: [35, 20, 35, 60], risk: 30, step: 50,  atm: 25800, range: [15000, 40000] },
+  SENSEX:     { icon: "📈",  fix: [60, 35, 60, 100], risk: 50, step: 100, atm: 84800, range: [62000, 130000] },
+  BANKNIFTY:  { icon: "📊 ", fix: [60, 35, 60, 100], risk: 50, step: 100, atm: 59000, range: [40000, 80000] },
+  FINNIFTY:   { icon: "📊 ", fix: [35, 20, 35, 60], risk: 30, step: 50,  atm: 27500, range: [15000, 45000] },
+  MIDCPNIFTY: { icon: "📊 ", fix: [35, 20, 35, 60], risk: 30, step: 25,  atm: 13500, range: [7000, 22000] }
 };
 
 // ================= Post banana =================
 // call = ek trade ka data; usi se new call aur saare update posts bante hain
-// Delta: ATM = 0.50 par IDX.risk / 30-60-90 wale points; baaki strike par usi hisaab se kam ya zyada.
-// Purani calls mein delta nahi hota, unke level wahi rehte hain.
+// cut 3: fix point (IDX.fix), SL entry ke aadhe se neeche nahi.
+// Usse purani calls (delta wali, ya bina delta) ke level wahi rehte hain jo bheje the.
 function optLevels(c) {
-  const risk = (IDX[c.index] || IDX.NIFTY).risk, e = c.entry;
+  const { risk, fix } = IDX[c.index] || IDX.NIFTY, e = c.entry;
+  if (c.cut === 3) {
+    const r2 = v => Math.round(v * 100) / 100, half = Number.isInteger(e) ? Math.ceil(e / 2) : e / 2;
+    return { sl: r2(Math.max(e - fix[0], half)), targets: fix.slice(1).map(n => r2(e + n)) };
+  }
   if (!c.delta) return { sl: e - risk, targets: [e + 30, e + 60, e + 90] };
   const p = n => Math.max(1, Math.round(n * c.delta / 0.5)), r = p(risk + (c.cut >= 2 ? 10 : 0)), r2 = v => Math.round(v * 100) / 100;
   // cut 2: SL bhi 10 point neeche (ATM par; baaki strike par delta ke hisaab se).
   // cut: target delta wale level se 5 / 7 / 10 point pehle (log exact level hi laga dete hain). Chhote delta par ek tihai se zyada nahi.
   const t = (n, i) => p(n) - (c.cut ? Math.min([5, 7, 10][i], Math.floor(p(n) / 3)) : 0);
   return { sl: r2(r < e ? e - r : e / 2), targets: [30, 60, 90].map((n, i) => r2(e + t(n, i))) };   // saste option mein SL zero se neeche na jaye
-}
-// "0.35", ".35" ya "35" → 0.35; galat ho toh null
-function readDelta(v) {
-  let d = parseFloat(String(v).replace("-", "")); if (d > 1) d /= 100;
-  return d >= 0.05 && d <= 1 ? Math.round(d * 100) / 100 : null;
-}
-// ATM (index ka bhav), strike aur premium se delta (Black-Scholes): pehle premium se volatility, phir delta. 0.05 ke step mein.
-function guessDelta(opt, strike, atm, entry) {
-  const K = Number(strike), S = Number(atm), ce = opt === "CE";
-  if (!(K > 0 && S > 0 && entry > 0)) return null;
-  if (K === S) return 0.5;
-  const N = x => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), q = Math.exp(-x * x / 2) * 0.3989422804 * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return x > 0 ? 1 - q : q; };
-  const d1 = w => Math.log(S / K) / w + w / 2, price = w => { const a = N(d1(w)), b = N(d1(w) - w); return ce ? S * a - K * b : K * (1 - b) - S * (1 - a); };
-  let lo = 1e-4, hi = 1.5;
-  if (entry <= Math.max(0, ce ? S - K : K - S) || entry >= price(hi)) return null;   // is ATM par itna premium ho hi nahi sakta
-  for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; price(m) < entry ? lo = m : hi = m; }
-  const a = N(d1(hi)), d = ce ? a : 1 - a;
-  return Math.min(0.95, Math.max(0.05, Math.round(d * 20) / 20));
 }
 function derive(c) {
   if (c.kind === "option") {
@@ -461,45 +446,8 @@ function parseUpdate(t) {
   for (const [re, f] of UPD) { const m = t.match(re); if (m) return { type: f(m), rest: t.slice(m[0].length).trim() }; }
   return null;
 }
-// ================= Live ATM =================
-// NIFTY wale index live aate hain. SENSEX 15 minute purana aata hai, isliye tab se ab tak NIFTY jitna % hila utna jod dete hain.
-const YAHOO = { NIFTY: "^NSEI", SENSEX: "^BSESN", BANKNIFTY: "^NSEBANK", FINNIFTY: "NIFTY_FIN_SERVICE.NS", MIDCPNIFTY: "NIFTY_MID_SELECT.NS" };
-const spotMem = {};
-async function yahoo(index) {
-  const m = spotMem[index]; if (m && Date.now() - m.at < 15000) return m.v;
-  for (const h of ["query1", "query2"]) try {
-    const r = await fetch(`https://${h}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(YAHOO[index])}?interval=1m&range=1d`, { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(4000) });
-    const v = r.ok && (await r.json()).chart?.result?.[0];
-    if (v && v.meta.regularMarketPrice > 0) { spotMem[index] = { at: Date.now(), v }; return v; }
-  } catch { }
-  return null;
-}
-// { p: bhav, at: kab ka } ya null
-async function spot(index) {
-  if (!YAHOO[index]) return null;
-  const [x, n] = await Promise.all([yahoo(index), index === "SENSEX" ? yahoo("NIFTY") : null]);
-  if (!x) return null;
-  let p = x.meta.regularMarketPrice, t = x.meta.regularMarketTime;
-  if (n && n.meta.regularMarketTime > t + 60) {
-    const ts = n.timestamp || [], cl = n.indicators?.quote?.[0]?.close || []; let base = n.meta.chartPreviousClose;
-    ts.forEach((s, i) => { if (s <= t && cl[i]) base = cl[i]; });
-    if (base > 0) { p *= n.meta.regularMarketPrice / base; t = n.meta.regularMarketTime; }
-  }
-  return { p: Math.round(p * 100) / 100, at: t * 1000 };
-}
-// Bot ki call mein delta/atm na likha ho toh live ATM se delta. Bhav na mile toh pehle jaisa 0.50.
-async function liveDelta(call) {
-  const s = await spot(call.index);
-  if (!s || todayIST(new Date(s.at)) !== todayIST()) return "⚠️ Live ATM nahi mila, delta 0.50 maana. Doosri strike ho toh aakhir mein atm likho.";
-  const step = IDX[call.index].step, atm = Math.round(s.p / step) * step, d = guessDelta(call.opt, call.strike, atm, call.entry);
-  if (!d) return `⚠️ Live ATM ${atm} aur entry ${call.entry} mel nahi khate, delta 0.50 maana. Strike aur entry check karo.`;
-  call.delta = d; return `📍 Live ATM ${atm}, delta ${d.toFixed(2)}`;
-}
-
-// Aakhir mein "delta 0.35" ya "atm 25700" (index ka ATM) likh sakte ho; kuch na ho toh live ATM se
 function parseOption(t) {
-  const dm = t.match(/\s(?:delta|d)\s*[:=]?\s*-?(\d*\.?\d+)\s*$/), am = !dm && t.match(/\satm\s*[:=]?\s*(\d+)\s*$/);
-  if (dm || am) t = t.slice(0, (dm || am).index);
+  if (/\s(?:delta|d|atm)\s*[:=]?\s*-?\d*\.?\d+\s*$/.test(t)) return { err: "Ab SL aur target fix point par hain, delta ya ATM likhne ki zaroorat nahi. Aise likho: Nifty 25800 CE 120" };
   const idx = /bank\s*nifty|\bbnf|\bbn\b/.test(t) ? "BANKNIFTY" : /fin\s*nifty|\bfn\b/.test(t) ? "FINNIFTY" : /midcp|midcap|mid\s*cap/.test(t) ? "MIDCPNIFTY"
     : /sensex|\bsx\b/.test(t) ? "SENSEX" : /nifty|\bnf\b/.test(t) ? "NIFTY" : null;
   const opt = /\d?\bpe\b|\dpe\b|\bput\b/.test(t) ? "PE" : /\bce\b|\dce\b|\bcall\b/.test(t) ? "CE" : null;
@@ -510,9 +458,7 @@ function parseOption(t) {
   if (miss.length) return { err: `Yeh nahi mila: ${miss.join(", ")}.\nAise likho: Nifty 25800 CE 120` };
   if (nums.length > 2) return { err: "Number zyada hain. Aise likho: Nifty 25800 CE 120" };
   if (strike < IDX[index].range[0] || strike >= IDX[index].range[1]) return { err: `${index} ka strike ${strike} sahi nahi lagta.` };
-  const delta = dm ? readDelta(dm[1]) : am ? guessDelta(opt, strike, am[1], entry) : 0.5;
-  if (!delta) return { err: dm ? "Delta 0.05 se 1 ke beech likho, jaise: Nifty 25800 CE 120 delta 0.35" : `ATM ${am[1]} aur entry ${entry} mel nahi khate, ATM check karo.` };
-  return { auto: !dm && !am, call: { kind: "option", index, opt, strike: String(strike), entry, delta, cut: 2, ...(/\d\.\d/.test(t) ? { dp: 1 } : {}) } };
+  return { call: { kind: "option", index, opt, strike: String(strike), entry, cut: 3, ...(/\d\.\d/.test(t) ? { dp: 1 } : {}) } };
 }
 // "RELIANCE buy 2450 sl 2420 t 2480 2510 swing" ya "TCS 4200 CE buy 45 sl 35 t 55"
 function parseStock(t) {
@@ -568,12 +514,12 @@ function draftText(cfg, log, d) {   // bhejte waqt dobara banta hai, taaki time 
   return d.kind === "book" ? finish(["💰 PROFIT BOOKING", "", withDay(wl(W, "book")), "", wl(W, "edu")], W)
                            : finish(["📜 OUR CLEAR POLICY", "", wl(W, "policy"), "", wl(W, "edu")], W);
 }
-async function ask(env, cfg, log, d, note) {   // pehle dikhao, haan par hi bhejo
+async function ask(env, cfg, log, d) {   // pehle dikhao, haan par hi bhejo
   const text = draftText(cfg, log, d);
   if (typeof text !== "string") return say(env, "⚠️ " + (text.err || "Post nahi bani."));
   const id = crypto.randomUUID().slice(0, 8);
   await once(env, "d:" + id, JSON.stringify(d));
-  return say(env, `Yeh post bhejni hai?\n${note ? note + "\n" : ""}➡️ ${chatsOf(cfg).join(", ")}\n\n${text}`, [[{ text: "🚀 Bhejo", callback_data: "s:" + id }, { text: "✖️ Rehne do", callback_data: "c:" + id }],
+  return say(env, `Yeh post bhejni hai?\n➡️ ${chatsOf(cfg).join(", ")}\n\n${text}`, [[{ text: "🚀 Bhejo", callback_data: "s:" + id }, { text: "✖️ Rehne do", callback_data: "c:" + id }],
     ...(["raw", "policy"].includes(d.kind) ? [[{ text: "⏰ Baad mein bhejo", callback_data: "l:" + id }]] : [])]);
 }
 
@@ -617,9 +563,7 @@ async function sendDraft(env, cfg, log, d) {
 const HELP = `🤖 Post Maker control
 
 Nayi call:
-Nifty 25800 CE 120 (ATM aur delta khud, live bhav se)
-Nifty 26000 CE 60 delta 0.35
-Nifty 26000 CE 60 atm 25800 (apna ATM dena ho toh)
+Nifty 25800 CE 120 (SL aur target fix point se khud)
 RELIANCE buy 2450 sl 2420 t 2480 2510
 (aakhir mein btst / swing / positional / expiry likh sakte ho)
 
@@ -693,9 +637,8 @@ async function onText(env, origin, raw) {
   const p = parseStock(body) || parseOption(body);
   if (!p) return say(env, "Samajh nahi aaya. /help likh kar tareeka dekho.");
   if (p.err) return say(env, "⚠️ " + p.err);
-  const note = p.auto ? await liveDelta(p.call) : "";
   use(cfg, log);
-  return ask(env, cfg, log, { kind: again ? "reentry" : "new", call: p.call }, note);
+  return ask(env, cfg, log, { kind: again ? "reentry" : "new", call: p.call });
 }
 
 async function onButton(env, q) {
@@ -770,12 +713,11 @@ export default {
       } catch (e) { await say(env, "⚠️ Gadbad: " + (e.message || e) + "\nChannel dekh kar hi dobara bhejein.").catch(() => { }); }
       return txt("ok");
     }
-    if (["/sync", "/schedule", "/spot"].includes(path) && request.method === "POST") {
+    if (["/sync", "/schedule"].includes(path) && request.method === "POST") {
       const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "Content-Type": "application/json", ...cors } });
       if (request.headers.get("Authorization") !== "Bearer " + await appKey(env)) return json({ ok: false }, 401);
       const raw = await request.text(); if (raw.length > 1e6) return json({ ok: false }, 413);
       let b; try { b = JSON.parse(raw); } catch { return json({ ok: false }, 400); }
-      if (path === "/spot") { const s = await spot(b.index); return json(s ? { ok: true, ...s } : { ok: false }); }
       if (path === "/schedule") try {
         await init(env);
         if (b.op === "add") { const err = await addSched(env, b); if (err) return json({ ok: false, err }); }
