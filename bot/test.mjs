@@ -17,7 +17,14 @@ export function fakeD1() {
   return { prepare: q => mk(q), batch: async l => { for (const x of l) await x.run(); } };
 }
 let sent = [], mid = 0, broken = false;
+let quotes = {};   // nakla Yahoo: symbol → { p, t, prev, bars }
+const serve = process.argv.includes("--serve"), realFetch = globalThis.fetch;
 globalThis.fetch = async (u, o) => {
+  if (String(u).includes("yahoo")) {
+    if (serve) return realFetch(u, o);
+    const q = quotes[decodeURIComponent(String(u).match(/chart\/([^?]+)/)[1])]; if (!q) return new Response("", { status: 429 });
+    return Response.json({ chart: { result: [{ meta: { regularMarketPrice: q.p, regularMarketTime: q.t, chartPreviousClose: q.prev }, timestamp: (q.bars || []).map(b => b[0]), indicators: { quote: [{ close: (q.bars || []).map(b => b[1]) }] } }] } });
+  }
   const [, token, method] = String(u).match(/bot([^/]+)\/(\w+)$/), body = JSON.parse(o.body);
   await new Promise(r => setTimeout(r, 1));
   sent.push({ token, method, ...body });
@@ -67,6 +74,23 @@ if (process.argv.includes("--serve")) {
   assert.match(await pv("sensex 84800 pe 340 d 25"), /T1 ₹350[\s\S]*Risk: ₹310 /);
   assert.match(await pv("nifty 25800 ce 20"), /Risk: ₹10 /);
   assert.match(await pv("nifty 25800 ce 120 delta 0"), /Delta 0\.05/); assert.match(await pv("nifty 25000 ce 120 atm 25800"), /mel nahi/);
+  // Live ATM
+  assert.match(await pv("nifty 25800 ce 120"), /Live ATM nahi mila[\s\S]*Risk: ₹80 /);
+  const sec = s => Date.parse(s + ":00+05:30") / 1000, spotOf = async (index, k = app) => { const r = await worker.fetch(new Request(B + "/spot", { method: "POST", headers: { Authorization: "Bearer " + k }, body: JSON.stringify({ index }) }), env); return { status: r.status, ...(await r.json()) }; };
+  assert.equal((await spotOf("NIFTY", "x")).status, 401); assert.equal((await spotOf("KUCHBHI")).ok, false);
+  quotes = { "^NSEI": { p: 25810, t: sec("2026-12-24T11:00"), prev: 25000, bars: [[sec("2026-12-24T10:43"), 25600], [sec("2026-12-24T10:44"), 25500], [sec("2026-12-24T10:50"), 25700]] }, "^BSESN": { p: 85000, t: sec("2026-12-24T10:45"), prev: 84000 } };
+  assert.equal((await spotOf("NIFTY")).p, 25810);
+  assert.equal((await spotOf("SENSEX")).p, Math.round(85000 * 25810 / 25500 * 100) / 100);   // 15 min purana + NIFTY ki chaal
+  at("2026-12-24T11:00"); { const o = quotes; off += 20000;   // SENSEX 9:15:25 par: gap do baar na jude
+    quotes = { "^NSEI": { ...o["^NSEI"], bars: [[sec("2026-12-24T09:15"), 25800]] }, "^BSESN": { p: 85000, t: sec("2026-12-24T09:15") + 25, prev: 84000 } };
+    assert.equal((await spotOf("SENSEX")).p, Math.round(85000 * 25810 / 25800 * 100) / 100); quotes = o; off += 20000; }
+  p = await pv("nifty 26000 ce 60"); assert.match(p, /Live ATM 25800/); assert.match(p, /T1 ₹73\b/);   // = "atm 25800" wala
+  p = await pv("nifty 25800 ce 120"); assert.match(p, /delta 0\.50/); assert.match(p, /Risk: ₹80 /);
+  assert.match(await pv("nifty 25000 ce 120"), /mel nahi khate/);
+  at("2026-12-24T11:01"); quotes["^BSESN"].t = sec("2026-12-23T15:30");   // subah: SENSEX abhi kal ka
+  assert.equal((await spotOf("SENSEX")).p, Math.round(85000 * 25810 / 25000 * 100) / 100);
+  at("2026-12-24T11:02"); quotes["^NSEI"].t = sec("2026-12-23T15:30"); assert.match(await pv("nifty 26000 ce 60"), /Live ATM nahi mila/);
+  quotes = {}; at("2026-12-24T11:00");
   // Nayi call: pehle preview, phir ek hi baar post
   const s = await go("Nifty 25800 ce 120");
   assert.deepEqual(chan().map(x => x.chat_id), ["@stockmarket2028", "@punjabi2028"]);

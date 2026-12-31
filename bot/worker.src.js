@@ -10,6 +10,7 @@
 //
 //   GET /setup → bot ko is Worker se jodta hai (deploy ke baad ek baar kholo)
 //   POST /tg   → Telegram ke message       POST /sync → app ki calls       POST /schedule → tay waqt ki post
+//   POST /spot → index ka live bhav (app ka auto ATM)
 
 const APP_ORIGIN = "https://post.stockmarketguruji.co.in";
 const DEFAULT_CHATS = ["@stockmarket2028", "@punjabi2028"];   // app judne se pehle ke liye
@@ -147,7 +148,42 @@ function parseUpdate(t) {
   for (const [re, f] of UPD) { const m = t.match(re); if (m) return { type: f(m), rest: t.slice(m[0].length).trim() }; }
   return null;
 }
-// Aakhir mein "delta 0.35" ya "atm 25700" (index ka ATM) likh sakte ho; kuch na ho toh ATM maan kar 0.50
+// ================= Live ATM =================
+// NIFTY wale index live aate hain. SENSEX 15 minute purana aata hai, isliye tab se ab tak NIFTY jitna % hila utna jod dete hain.
+const YAHOO = { NIFTY: "^NSEI", SENSEX: "^BSESN", BANKNIFTY: "^NSEBANK", FINNIFTY: "NIFTY_FIN_SERVICE.NS", MIDCPNIFTY: "NIFTY_MID_SELECT.NS" };
+const spotMem = {};
+async function yahoo(index) {
+  const m = spotMem[index]; if (m && Date.now() - m.at < 15000) return m.v;
+  for (const h of ["query1", "query2"]) try {
+    const r = await fetch(`https://${h}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(YAHOO[index])}?interval=1m&range=1d`, { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(4000) });
+    const v = r.ok && (await r.json()).chart?.result?.[0];
+    if (v && v.meta.regularMarketPrice > 0) { spotMem[index] = { at: Date.now(), v }; return v; }
+  } catch { }
+  return null;
+}
+// { p: bhav, at: kab ka } ya null
+async function spot(index) {
+  if (!YAHOO[index]) return null;
+  const [x, n] = await Promise.all([yahoo(index), index === "SENSEX" ? yahoo("NIFTY") : null]);
+  if (!x) return null;
+  let p = x.meta.regularMarketPrice, t = x.meta.regularMarketTime;
+  if (n && n.meta.regularMarketTime > t + 60) {
+    const ts = n.timestamp || [], cl = n.indicators?.quote?.[0]?.close || []; let base = n.meta.chartPreviousClose;
+    ts.forEach((s, i) => { if (s <= t && cl[i]) base = cl[i]; });
+    if (base > 0) { p *= n.meta.regularMarketPrice / base; t = n.meta.regularMarketTime; }
+  }
+  return { p: Math.round(p * 100) / 100, at: t * 1000 };
+}
+// Bot ki call mein delta/atm na likha ho toh live ATM se delta. Bhav na mile toh pehle jaisa 0.50.
+async function liveDelta(call) {
+  const s = await spot(call.index);
+  if (!s || todayIST(new Date(s.at)) !== todayIST()) return "⚠️ Live ATM nahi mila, delta 0.50 maana. Doosri strike ho toh aakhir mein atm likho.";
+  const step = IDX[call.index].step, atm = Math.round(s.p / step) * step, d = guessDelta(call.opt, call.strike, atm, call.entry);
+  if (!d) return `⚠️ Live ATM ${atm} aur entry ${call.entry} mel nahi khate, delta 0.50 maana. Strike aur entry check karo.`;
+  call.delta = d; return `📍 Live ATM ${atm}, delta ${d.toFixed(2)}`;
+}
+
+// Aakhir mein "delta 0.35" ya "atm 25700" (index ka ATM) likh sakte ho; kuch na ho toh live ATM se
 function parseOption(t) {
   const dm = t.match(/\s(?:delta|d)\s*[:=]?\s*-?(\d*\.?\d+)\s*$/), am = !dm && t.match(/\satm\s*[:=]?\s*(\d+)\s*$/);
   if (dm || am) t = t.slice(0, (dm || am).index);
@@ -163,7 +199,7 @@ function parseOption(t) {
   if (strike < IDX[index].range[0] || strike >= IDX[index].range[1]) return { err: `${index} ka strike ${strike} sahi nahi lagta.` };
   const delta = dm ? readDelta(dm[1]) : am ? guessDelta(opt, strike, am[1], entry) : 0.5;
   if (!delta) return { err: dm ? "Delta 0.05 se 1 ke beech likho, jaise: Nifty 25800 CE 120 delta 0.35" : `ATM ${am[1]} aur entry ${entry} mel nahi khate, ATM check karo.` };
-  return { call: { kind: "option", index, opt, strike: String(strike), entry, delta, cut: 2, ...(/\d\.\d/.test(t) ? { dp: 1 } : {}) } };
+  return { auto: !dm && !am, call: { kind: "option", index, opt, strike: String(strike), entry, delta, cut: 2, ...(/\d\.\d/.test(t) ? { dp: 1 } : {}) } };
 }
 // "RELIANCE buy 2450 sl 2420 t 2480 2510 swing" ya "TCS 4200 CE buy 45 sl 35 t 55"
 function parseStock(t) {
@@ -219,12 +255,12 @@ function draftText(cfg, log, d) {   // bhejte waqt dobara banta hai, taaki time 
   return d.kind === "book" ? finish(["💰 PROFIT BOOKING", "", withDay(wl(W, "book")), "", wl(W, "edu")], W)
                            : finish(["📜 OUR CLEAR POLICY", "", wl(W, "policy"), "", wl(W, "edu")], W);
 }
-async function ask(env, cfg, log, d) {   // pehle dikhao, haan par hi bhejo
+async function ask(env, cfg, log, d, note) {   // pehle dikhao, haan par hi bhejo
   const text = draftText(cfg, log, d);
   if (typeof text !== "string") return say(env, "⚠️ " + (text.err || "Post nahi bani."));
   const id = crypto.randomUUID().slice(0, 8);
   await once(env, "d:" + id, JSON.stringify(d));
-  return say(env, `Yeh post bhejni hai?\n➡️ ${chatsOf(cfg).join(", ")}\n\n${text}`, [[{ text: "🚀 Bhejo", callback_data: "s:" + id }, { text: "✖️ Rehne do", callback_data: "c:" + id }],
+  return say(env, `Yeh post bhejni hai?\n${note ? note + "\n" : ""}➡️ ${chatsOf(cfg).join(", ")}\n\n${text}`, [[{ text: "🚀 Bhejo", callback_data: "s:" + id }, { text: "✖️ Rehne do", callback_data: "c:" + id }],
     ...(["raw", "policy"].includes(d.kind) ? [[{ text: "⏰ Baad mein bhejo", callback_data: "l:" + id }]] : [])]);
 }
 
@@ -268,9 +304,9 @@ async function sendDraft(env, cfg, log, d) {
 const HELP = `🤖 Post Maker control
 
 Nayi call:
-Nifty 25800 CE 120 (ATM, delta 0.50)
+Nifty 25800 CE 120 (ATM aur delta khud, live bhav se)
 Nifty 26000 CE 60 delta 0.35
-Nifty 26000 CE 60 atm 25800 (delta khud nikalega)
+Nifty 26000 CE 60 atm 25800 (apna ATM dena ho toh)
 RELIANCE buy 2450 sl 2420 t 2480 2510
 (aakhir mein btst / swing / positional / expiry likh sakte ho)
 
@@ -344,7 +380,9 @@ async function onText(env, origin, raw) {
   const p = parseStock(body) || parseOption(body);
   if (!p) return say(env, "Samajh nahi aaya. /help likh kar tareeka dekho.");
   if (p.err) return say(env, "⚠️ " + p.err);
-  return ask(env, cfg, log, { kind: again ? "reentry" : "new", call: p.call });
+  const note = p.auto ? await liveDelta(p.call) : "";
+  use(cfg, log);
+  return ask(env, cfg, log, { kind: again ? "reentry" : "new", call: p.call }, note);
 }
 
 async function onButton(env, q) {
@@ -419,11 +457,12 @@ export default {
       } catch (e) { await say(env, "⚠️ Gadbad: " + (e.message || e) + "\nChannel dekh kar hi dobara bhejein.").catch(() => { }); }
       return txt("ok");
     }
-    if (["/sync", "/schedule"].includes(path) && request.method === "POST") {
+    if (["/sync", "/schedule", "/spot"].includes(path) && request.method === "POST") {
       const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "Content-Type": "application/json", ...cors } });
       if (request.headers.get("Authorization") !== "Bearer " + await appKey(env)) return json({ ok: false }, 401);
       const raw = await request.text(); if (raw.length > 1e6) return json({ ok: false }, 413);
       let b; try { b = JSON.parse(raw); } catch { return json({ ok: false }, 400); }
+      if (path === "/spot") { const s = await spot(b.index); return json(s ? { ok: true, ...s } : { ok: false }); }
       if (path === "/schedule") try {
         await init(env);
         if (b.op === "add") { const err = await addSched(env, b); if (err) return json({ ok: false, err }); }

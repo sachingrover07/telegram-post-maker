@@ -80,7 +80,7 @@
   .mini button.s { border-color: var(--red); }
   .mini button.done { background: var(--green); border-color: var(--green); color: #fff; }
   .mini button:disabled { opacity: .4; cursor: not-allowed; }
-  .chainHead { display: grid; grid-template-columns: auto auto 1fr auto; gap: 8px; align-items: center; margin-top: 14px; }
+  .chainHead { display: grid; grid-template-columns: auto auto 1fr auto auto; gap: 8px; align-items: center; margin-top: 14px; }
   .chainHead input { text-align: center; font-weight: 600; padding: 8px; }
   .chainCols { display: grid; grid-template-columns: 1fr 90px 1fr; text-align: center; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
   #chain { position: relative; max-height: 300px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; }
@@ -331,7 +331,9 @@
       <button class="btn alt small" id="atmDown" aria-label="ATM neeche">◀</button>
       <input id="atm" inputmode="numeric" autocomplete="off" placeholder="25800">
       <button class="btn alt small" id="atmUp" aria-label="ATM upar">▶</button>
+      <button class="btn alt small" id="atmLive" aria-label="Live ATM lao">🔄</button>
     </div>
+    <div class="hint" id="atmHint"></div>
     <div class="chainCols"><span>CE</span><span>Strike</span><span>PE</span></div>
     <div id="chain"></div>
     <div class="rules" style="margin-top:6px">Strike par CE ya PE dabao, phir Entry daalkar Enter.</div>
@@ -555,7 +557,7 @@
 
   <div class="rules" id="optRules">
     Rules: SL aur target <b>delta</b> se bante hain. ATM (delta 0.50): T1/T2/T3 = Entry +25 / +53 / +80 (delta wale level se 5, 7, 10 point pehle); SL: NIFTY, FINNIFTY, MIDCP = Entry −40; SENSEX, BANKNIFTY = Entry −60.<br>
-    Delta kam toh SL aur target chhote, zyada toh bade. Delta khaali chhodo toh app strike, ATM aur Entry se khud nikalta hai (aaj ka ATM daalna zaroori).<br>
+    Delta kam toh SL aur target chhote, zyada toh bade. Delta khaali chhodo toh app strike, ATM aur Entry se khud nikalta hai. ATM bhi live market se khud aata hai (🤖 Telegram se control juda ho toh). Haath se badla ATM 10 minute rehta hai, 🔄 se turant live.<br>
     Strike gap: NIFTY 50, SENSEX 100, BANKNIFTY 100, FINNIFTY 50, MIDCP 25. Strike se index apne aap chun leta hai.
   </div>
   </div>
@@ -885,7 +887,7 @@
   const atmToday = i => localStorage.getItem("tg_atmday_" + i) === todayIST();
   function autoDelta(c) {
     const atm = Number(localStorage.getItem("tg_atm_" + c.index)) || 0;
-    if (!atmToday(c.index)) return { d: 0.5, warn: true, how: "ATM maan kar. Doosri strike ho toh neeche aaj ka ATM daal kar Enter dabao" };
+    if (!atmToday(c.index)) return { d: 0.5, warn: true, how: "ATM maan kar. Live ATM abhi nahi aaya; doosri strike ho toh neeche ATM daal kar Enter dabao" };
     const d = guessDelta(c.opt, c.strike, atm, c.entry);
     return d ? { d, how: `auto, ATM ${atm}` } : { d: 0.5, warn: true, how: `ATM maan kar. ATM ${atm} aur Entry mel nahi khate, ATM check karo` };
   }
@@ -2213,13 +2215,20 @@
 
   const autoTime = () => !$("time").value.trim() && !dirty && !summaryMode;
   $("sendBtn").addEventListener("click", async () => {
-    if (!canSend() || sending || !ready("sendHint")) return;
+    if (!canSend() || sending || atmWait || !ready("sendHint")) return;
+    // Turant likh kar bheja ho toh live ATM ka 3 second tak intezaar
+    if (state.mode === "option" && ["new", "reentry"].includes(state.type) && !dirty && !summaryMode && !$("delta").value.trim()) {
+      atmWait = true; liveAtm();
+      for (let i = 0; i < 30 && spotBusy === state.index; i++) await new Promise(r => setTimeout(r, 100));
+      atmWait = false; if (!canSend()) return;
+    }
     if (autoTime()) render();   // bhejte waqt bilkul abhi ka time
     let text = $("out").value.trim();
     const kind = summaryMode ? "summary" : state.type === "new" ? "new" : state.type === "reentry" ? "reentry" : "update";
     const call = kind === "summary" ? null : (formCall().call || null);
     const rec = kind === "update" && call ? findRecord(call) : kind === "reentry" && call ? findContract(call) : null;
-    const token = await getToken(`${rec ? "↪️ Reply: " + derive(rec.call).label + "\n" : ""}➡️ ${getChats().join(", ")}\n\n${text}`);
+    atmHold = true; let token;   // PIN ke dauraan ATM (aur level) wahi rahe
+    try { token = await getToken(`${rec ? "↪️ Reply: " + derive(rec.call).label + "\n" : ""}➡️ ${getChats().join(", ")}\n\n${text}`); } finally { atmHold = false; }
     if (!token) return;
     if (autoTime()) { render(); text = $("out").value.trim(); }   // PIN mein der lagi ho toh time phir se
     sending = true; updateButtons(); showHint("sendHint", "Bhej raha hoon...");
@@ -2249,6 +2258,7 @@
   }
   function setAtm(v) {
     if (isNaN(v) || v <= 0) return;
+    atmMan[state.index] = Date.now(); showHint("atmHint", "✍️ Aapka ATM (10 minute tak). 🔄 dabao toh live.");
     v = roundAtm(v); $("atm").value = v;
     localStorage.setItem("tg_atm_" + state.index, v); localStorage.setItem("tg_atmday_" + state.index, todayIST());
     renderChain(true); if (!dirty && !summaryMode) render();
@@ -2282,8 +2292,44 @@
   $("atm").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); setAtm(parseFloat($("atm").value)); } });
   $("atmUp").addEventListener("click", () => setAtm((parseFloat($("atm").value) || DEF_ATM[state.index]) + STEP[state.index]));
   $("atmDown").addEventListener("click", () => setAtm((parseFloat($("atm").value) || DEF_ATM[state.index]) - STEP[state.index]));
+
+  // ---- Live ATM: control bot ka server index ka bhav deta hai ----
+  const atmMan = {}, spotAt = {}; let atmHold = false, atmWait = false, spotBusy = "";
+  async function liveAtm(force) {
+    const ix = state.index, cfg = srvCfg();
+    if (state.mode !== "option" || document.hidden || spotBusy === ix) return;
+    if (!cfg) return showHint("atmHint", "ATM khud set ho, iske liye neeche 🤖 Telegram se control jodo.");
+    if (force) delete atmMan[ix];
+    else if (Date.now() - (atmMan[ix] || 0) < 6e5 || Date.now() - (spotAt[ix] || 0) < 15000) return;
+    spotBusy = ix; spotAt[ix] = Date.now();
+    let j = null, old = false;
+    try {
+      const r = await fetch(cfg.url + "/spot", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + cfg.key }, body: JSON.stringify({ index: ix }), signal: AbortSignal.timeout(10000) });
+      const t = await r.text(); try { j = JSON.parse(t); } catch { old = r.ok; }
+    } catch { }
+    if (spotBusy === ix) spotBusy = "";
+    // PIN khula ho ya post ja rahi ho toh level mat badlo; beech mein index ya ATM haath se badla ho toh bhi nahi
+    if (atmHold || sending || ix !== state.index || Date.now() - (atmMan[ix] || 0) < 6e5) return;
+    if (!j || !j.ok || !(j.p > 0)) return showHint("atmHint", old ? "Cloudflare par bot ka naya code lagana baaki hai." : "⚠️ Live ATM nahi mila, ATM khud dekh lo.", "err");
+    const v = roundAtm(j.p), was = roundAtm(parseFloat($("atm").value) || 0), today = todayIST(new Date(j.at)) === todayIST();
+    const at = new Date(j.at).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" });
+    showHint("atmHint", today ? `🟢 Live ${ix} ${fmt(Math.round(j.p))} (${at})` : `Pichhla close ${fmt(Math.round(j.p))}, aaj ka bhav market khulne par`, today ? "ok" : "");
+    const fresh = today && !atmToday(ix);
+    localStorage.setItem("tg_atm_" + ix, v); if (today) localStorage.setItem("tg_atmday_" + ix, todayIST());
+    if (v === was && !fresh) return;
+    if (v !== was) {   // chain hile nahi: jo strike ungli ke neeche hai wahin rahe
+      const box = $("chain"), n = (v - was) / STEP[ix], h = box.querySelector(".crow")?.offsetHeight || 0, top = box.scrollTop;
+      $("atm").value = v; renderChain(Math.abs(n) > 5); if (Math.abs(n) <= 5) box.scrollTop = top - n * h;
+    }
+    if (!dirty && !summaryMode) render();
+  }
+  $("atmLive").addEventListener("click", () => liveAtm(true));
+  ["strike", "entry", "quick"].forEach(id => $(id).addEventListener("input", () => liveAtm()));
+  setInterval(() => liveAtm(), 20000);
+  document.addEventListener("visibilitychange", () => liveAtm());
+
   let lastIndex = state.index;
-  function syncIndexChain() { if (state.index !== lastIndex) { lastIndex = state.index; loadAtm(); } else renderChain(false); }
+  function syncIndexChain() { if (state.index !== lastIndex) { lastIndex = state.index; showHint("atmHint", ""); loadAtm(); delete spotAt[state.index]; liveAtm(); } else renderChain(false); }
 
   // ================= Stock naam search (sare NSE stocks) =================
   // Poori list stocks.json se aati hai (auto/update-stocks.mjs roz banata hai). Neeche wali list = aasaan naam + jab tak woh na mile.
@@ -2609,6 +2655,7 @@
   loadCfg();
   autoClose();
   syncNow();
+  liveAtm();
 </script>
 </body>
 </html>
