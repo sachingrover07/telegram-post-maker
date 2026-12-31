@@ -62,14 +62,14 @@ if (process.argv.includes("--serve")) {
   // Fix point: [SL, T1, T2, T3] (sirf preview dekho, bhejo nahi)
   const pv = async t => { await run(() => msg(t)); assert.equal(chan().length, 0); return own().map(x => x.text).join("\n"); };
   for (const [t, sl, a, b, c] of [["nifty 25800 ce 120", 85, 140, 155, 180], ["nifty 26000 pe 200", 165, 220, 235, 260], ["finnifty 27500 ce 100", 65, 120, 135, 160], ["midcp 13500 ce 100", 65, 120, 135, 160],
-    ["sensex 84800 pe 340", 280, 375, 400, 440], ["banknifty 59000 ce 300", 240, 335, 360, 400], ["nifty 25800 ce 70", 35, 90, 105, 130], ["nifty 25800 ce 40", 20, 60, 75, 100],
-    ["nifty 25800 ce 45", 23, 65, 80, 105], ["sensex 84800 ce 100", 50, 135, 160, 200], ["nifty 25800 ce 20", 10, 40, 55, 80]]) {
+    ["sensex 84800 pe 340", 280, 375, 400, 440], ["banknifty 59000 ce 300", 240, 335, 360, 400], ["nifty 25800 ce 100", 65, 120, 135, 160], ["nifty 25800 ce 60", 39, 72, 81, 96], ["nifty 25800 ce 40", 26, 48, 54, 64],
+    ["sensex 84800 ce 200", 140, 235, 260, 300], ["sensex 84800 ce 100", 70, 118, 130, 150], ["banknifty 59000 ce 150", 105, 176, 195, 225], ["nifty 25800 ce 5", 3, 6, 7, 8], ["nifty 25800 ce 1", "0.50", 2, 3, 4]]) {
     const p = await pv(t); for (const [k, v] of [["T1", a], ["T2", b], ["T3", c], ["Risk:", sl]]) assert.match(p, new RegExp(`${k} ₹${v}(?![\\d.])`), t);
   }
-  assert.match(await pv("nifty 25800 ce 45.50"), /T1 ₹65\.50[\s\S]*Risk: ₹22\.75 /);
+  assert.match(await pv("nifty 25800 ce 45.50"), /T1 ₹54\.50[\s\S]*Risk: ₹29\.50 /);
   for (const t of ["nifty 26000 ce 60 delta 0.35", "nifty 26000 ce 60 atm 25800"]) { assert.match(await pv(t), /fix point/); assert.equal(btn(/Bhejo/), undefined); }
   // Pehle bheji hui calls ke level na badlein: delta 0.35 / cut 2, delta 0.50 / cut 1, bina delta
-  for (const [i, x, re] of [[1, { delta: 0.35, cut: 2 }, /T1 ₹76 .*T2 ₹95 .*T3 ₹113 .*SL ₹32 /], [2, { delta: 0.5, cut: 2 }, /T1 ₹85 .*T2 ₹113 .*T3 ₹140 .*SL ₹20 /], [3, {}, /T1 ₹90 .*T2 ₹120 .*T3 ₹150 .*SL ₹30 /]]) {
+  for (const [i, x, re] of [[1, { delta: 0.35, cut: 2 }, /T1 ₹76 .*T2 ₹95 .*T3 ₹113 .*SL ₹32 /], [2, { delta: 0.5, cut: 2 }, /T1 ₹85 .*T2 ₹113 .*T3 ₹140 .*SL ₹20 /], [4, { cut: 3 }, /T1 ₹80 .*T2 ₹95 .*T3 ₹120 .*SL ₹30 /], [3, {}, /T1 ₹90 .*T2 ₹120 .*T3 ₹150 .*SL ₹30 /]]) {
     const id = "purani" + i; await sync({ log: [{ id, at: Date.now(), day: "2026-12-24", call: { kind: "option", index: "NIFTY", opt: "CE", strike: "26000", entry: 60, ...x }, text: "x", msgs: { "@a": 5 }, hit: 0, sl: false, cost: false, ups: [], u: Date.now() }] });
     await run(() => msg("calls")); const all = own().flatMap(m => (m.reply_markup?.inline_keyboard || []).flat()).map(b => b.text + " ").join("");
     assert.match(all, re, id); await sync({ deleted: [id] });

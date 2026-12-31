@@ -57,19 +57,24 @@ function withFooter(text, ch) {
 
 
 const IDX = {
-  NIFTY:      { icon: "📊 ", fix: [35, 20, 35, 60], risk: 30, step: 50,  atm: 25800, range: [15000, 40000] },
-  SENSEX:     { icon: "📈",  fix: [60, 35, 60, 100], risk: 50, step: 100, atm: 84800, range: [62000, 130000] },
-  BANKNIFTY:  { icon: "📊 ", fix: [60, 35, 60, 100], risk: 50, step: 100, atm: 59000, range: [40000, 80000] },
-  FINNIFTY:   { icon: "📊 ", fix: [35, 20, 35, 60], risk: 30, step: 50,  atm: 27500, range: [15000, 45000] },
-  MIDCPNIFTY: { icon: "📊 ", fix: [35, 20, 35, 60], risk: 30, step: 25,  atm: 13500, range: [7000, 22000] }
+  NIFTY:      { icon: "📊 ", fix: [35, 20, 35, 60], full: 100, risk: 30, step: 50,  atm: 25800, range: [15000, 40000] },
+  SENSEX:     { icon: "📈",  fix: [60, 35, 60, 100], full: 200, risk: 50, step: 100, atm: 84800, range: [62000, 130000] },
+  BANKNIFTY:  { icon: "📊 ", fix: [60, 35, 60, 100], full: 200, risk: 50, step: 100, atm: 59000, range: [40000, 80000] },
+  FINNIFTY:   { icon: "📊 ", fix: [35, 20, 35, 60], full: 100, risk: 30, step: 50,  atm: 27500, range: [15000, 45000] },
+  MIDCPNIFTY: { icon: "📊 ", fix: [35, 20, 35, 60], full: 100, risk: 30, step: 25,  atm: 13500, range: [7000, 22000] }
 };
 
 // ================= Post banana =================
 // call = ek trade ka data; usi se new call aur saare update posts bante hain
-// cut 3: fix point (IDX.fix), SL entry ke aadhe se neeche nahi.
+// cut 4: fix point (IDX.fix), entry IDX.full se sasti ho toh usi hisaab se chhote. cut 3 (31 Dec 2026 ki calls): bina chhota kiye, SL aadhi entry tak.
 // Usse purani calls (delta wali, ya bina delta) ke level wahi rehte hain jo bheje the.
 function optLevels(c) {
-  const { risk, fix } = IDX[c.index] || IDX.NIFTY, e = c.entry;
+  const { risk, fix, full } = IDX[c.index] || IDX.NIFTY, e = c.entry;
+  if (c.cut === 4) {
+    const r2 = v => Math.round(v * 100) / 100, k = Math.min(1, e / full); let last = 0;
+    const p = fix.map((n, i) => { const v = Math.max(1, Math.round(n * k)); return i ? last = Math.max(v, last + 1) : v; });   // T1 < T2 < T3 hamesha
+    return { sl: r2(p[0] < e ? e - p[0] : e / 2), targets: p.slice(1).map(n => r2(e + n)) };
+  }
   if (c.cut === 3) {
     const r2 = v => Math.round(v * 100) / 100, half = Number.isInteger(e) ? Math.ceil(e / 2) : e / 2;
     return { sl: r2(Math.max(e - fix[0], half)), targets: fix.slice(1).map(n => r2(e + n)) };
@@ -458,7 +463,7 @@ function parseOption(t) {
   if (miss.length) return { err: `Yeh nahi mila: ${miss.join(", ")}.\nAise likho: Nifty 25800 CE 120` };
   if (nums.length > 2) return { err: "Number zyada hain. Aise likho: Nifty 25800 CE 120" };
   if (strike < IDX[index].range[0] || strike >= IDX[index].range[1]) return { err: `${index} ka strike ${strike} sahi nahi lagta.` };
-  return { call: { kind: "option", index, opt, strike: String(strike), entry, cut: 3, ...(/\d\.\d/.test(t) ? { dp: 1 } : {}) } };
+  return { call: { kind: "option", index, opt, strike: String(strike), entry, cut: 4, ...(/\d\.\d/.test(t) ? { dp: 1 } : {}) } };
 }
 // "RELIANCE buy 2450 sl 2420 t 2480 2510 swing" ya "TCS 4200 CE buy 45 sl 35 t 55"
 function parseStock(t) {

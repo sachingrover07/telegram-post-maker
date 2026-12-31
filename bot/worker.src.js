@@ -159,7 +159,7 @@ function parseOption(t) {
   if (miss.length) return { err: `Yeh nahi mila: ${miss.join(", ")}.\nAise likho: Nifty 25800 CE 120` };
   if (nums.length > 2) return { err: "Number zyada hain. Aise likho: Nifty 25800 CE 120" };
   if (strike < IDX[index].range[0] || strike >= IDX[index].range[1]) return { err: `${index} ka strike ${strike} sahi nahi lagta.` };
-  return { call: { kind: "option", index, opt, strike: String(strike), entry, cut: 3, ...(/\d\.\d/.test(t) ? { dp: 1 } : {}) } };
+  return { call: { kind: "option", index, opt, strike: String(strike), entry, cut: 4, ...(/\d\.\d/.test(t) ? { dp: 1 } : {}) } };
 }
 // "RELIANCE buy 2450 sl 2420 t 2480 2510 swing" ya "TCS 4200 CE buy 45 sl 35 t 55"
 function parseStock(t) {

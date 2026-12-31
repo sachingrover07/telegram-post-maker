@@ -553,10 +553,10 @@
   </details>
 
   <div class="rules" id="optRules">
-    Rules: SL aur target <b>fix point</b> par hain, har strike par ek jaise.<br>
+    Rules: SL aur target <b>fix point</b> par hain.<br>
     NIFTY, FINNIFTY, MIDCP: SL = Entry −35, T1/T2/T3 = Entry +20 / +35 / +60.<br>
     SENSEX, BANKNIFTY: SL = Entry −60, T1/T2/T3 = Entry +35 / +60 / +100.<br>
-    Entry sasti ho toh SL entry ke aadhe se neeche nahi jaata (jaise Entry 40, SL 20).<br>
+    Sasti entry par point usi hisaab se chhote: NIFTY, FINNIFTY, MIDCP mein ₹100 se kam, SENSEX, BANKNIFTY mein ₹200 se kam (jaise NIFTY Entry 60: SL −21, T1/T2/T3 = +12 / +21 / +36).<br>
     Strike gap: NIFTY 50, SENSEX 100, BANKNIFTY 100, FINNIFTY 50, MIDCP 25. Strike se index apne aap chun leta hai.
   </div>
   </div>
@@ -687,23 +687,28 @@
 
   // </bot>
   // ================= Index settings =================
-  // icon: heading ka emoji (SENSEX purane format jaisa bina space), fix: [SL, T1, T2, T3] entry se kitne point, risk: purani calls ka SL,
+  // icon: heading ka emoji (SENSEX purane format jaisa bina space), fix: [SL, T1, T2, T3] entry se kitne point, full: isse sasti entry par point usi hisaab se chhote, risk: purani calls ka SL,
   // step: strike gap, atm: shuru ka ATM, range: is index ke strike kis daire mein hote hain
   // <bot>
   const IDX = {
-    NIFTY:      { icon: "📊 ", fix: [35, 20, 35, 60], risk: 30, step: 50,  atm: 25800, range: [15000, 40000] },
-    SENSEX:     { icon: "📈",  fix: [60, 35, 60, 100], risk: 50, step: 100, atm: 84800, range: [62000, 130000] },
-    BANKNIFTY:  { icon: "📊 ", fix: [60, 35, 60, 100], risk: 50, step: 100, atm: 59000, range: [40000, 80000] },
-    FINNIFTY:   { icon: "📊 ", fix: [35, 20, 35, 60], risk: 30, step: 50,  atm: 27500, range: [15000, 45000] },
-    MIDCPNIFTY: { icon: "📊 ", fix: [35, 20, 35, 60], risk: 30, step: 25,  atm: 13500, range: [7000, 22000] }
+    NIFTY:      { icon: "📊 ", fix: [35, 20, 35, 60], full: 100, risk: 30, step: 50,  atm: 25800, range: [15000, 40000] },
+    SENSEX:     { icon: "📈",  fix: [60, 35, 60, 100], full: 200, risk: 50, step: 100, atm: 84800, range: [62000, 130000] },
+    BANKNIFTY:  { icon: "📊 ", fix: [60, 35, 60, 100], full: 200, risk: 50, step: 100, atm: 59000, range: [40000, 80000] },
+    FINNIFTY:   { icon: "📊 ", fix: [35, 20, 35, 60], full: 100, risk: 30, step: 50,  atm: 27500, range: [15000, 45000] },
+    MIDCPNIFTY: { icon: "📊 ", fix: [35, 20, 35, 60], full: 100, risk: 30, step: 25,  atm: 13500, range: [7000, 22000] }
   };
 
   // ================= Post banana =================
   // call = ek trade ka data; usi se new call aur saare update posts bante hain
-  // cut 3: fix point (IDX.fix), SL entry ke aadhe se neeche nahi.
+  // cut 4: fix point (IDX.fix), entry IDX.full se sasti ho toh usi hisaab se chhote. cut 3 (31 Dec 2026 ki calls): bina chhota kiye, SL aadhi entry tak.
   // Usse purani calls (delta wali, ya bina delta) ke level wahi rehte hain jo bheje the.
   function optLevels(c) {
-    const { risk, fix } = IDX[c.index] || IDX.NIFTY, e = c.entry;
+    const { risk, fix, full } = IDX[c.index] || IDX.NIFTY, e = c.entry;
+    if (c.cut === 4) {
+      const r2 = v => Math.round(v * 100) / 100, k = Math.min(1, e / full); let last = 0;
+      const p = fix.map((n, i) => { const v = Math.max(1, Math.round(n * k)); return i ? last = Math.max(v, last + 1) : v; });   // T1 < T2 < T3 hamesha
+      return { sl: r2(p[0] < e ? e - p[0] : e / 2), targets: p.slice(1).map(n => r2(e + n)) };
+    }
     if (c.cut === 3) {
       const r2 = v => Math.round(v * 100) / 100, half = Number.isInteger(e) ? Math.ceil(e / 2) : e / 2;
       return { sl: r2(Math.max(e - fix[0], half)), targets: fix.slice(1).map(n => r2(e + n)) };
@@ -837,7 +842,7 @@
       // Update (T1, SL...) hamesha bheji hui call ke level par
       const old = !["new", "reentry"].includes(state.type) && findRecord(call);
       if (old) { for (const k of ["delta", "cut", "dp"]) if (old.call[k]) call[k] = old.call[k]; return { call, sent: true }; }
-      call.cut = 3;
+      call.cut = 4;
       return { call };
     }
     const num = id => { const v = $(id).value.trim(); return v === "" ? null : parseFloat(v); };
@@ -871,8 +876,8 @@
     const f = formCall(), c = f.call;
     if (!c) return showHint("lvlHint", "");
     const l = optLevels(c), n = v => (v > c.entry ? "+" : "−") + fmt(Math.round(Math.abs(v - c.entry) * 100) / 100);
-    const half = c.cut === 3 && l.sl > c.entry - (IDX[c.index] || IDX.NIFTY).fix[0];
-    showHint("lvlHint", `${f.sent ? "Bheji hui call: " : ""}SL ${n(l.sl)}${half ? " (sasti entry, isliye aadhi)" : ""} | Target ${l.targets.map(n).join(" / ")}`);
+    const small = c.cut === 4 && c.entry < (IDX[c.index] || IDX.NIFTY).full;
+    showHint("lvlHint", `${f.sent ? "Bheji hui call: " : ""}SL ${n(l.sl)} | Target ${l.targets.map(n).join(" / ")}${small ? " (sasti entry, chhote point)" : ""}`);
   }
   let formErr = "";
   function buildPost() {
